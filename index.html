@@ -423,6 +423,8 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
   function normAc(s){ var a = clean(s); if (!a) return "Sin avión"; return /^sim/i.test(a) ? "Simulador" : a.toUpperCase(); }
   function normCur(s){ return /us|u\$s|dol/i.test(s) ? "USD" : "ARS"; }
 
+  // La pestaña Finanzas solo toma movimientos desde 2026 (lo de 2024 y 2025 no entra); Análisis Alumnos no cambia
+  var INICIO = new Date(2026, 0, 1);
   function buildMovs(d){
     var out = [], bad = [];
     (d.ing || []).forEach(function(r){
@@ -439,8 +441,10 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
       out.push(m);
     });
     out.sort(function(a,b){ return a.date - b.date; });
-    state.bad = bad;
-    return out;
+    // La pestaña Finanzas solo ve desde 2026; Análisis Alumnos usa todo (state.movsAll) con su propia fecha «Desde»
+    state.bad = bad.filter(function(b){ return !b.m.date || b.m.date >= INICIO; });
+    state.movsAll = out;
+    return out.filter(function(m){ return m.date >= INICIO; });
   }
 
   // ---------- Cotización (para «Todo en USD») ----------
@@ -552,7 +556,16 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
     return ks;
   }
   function niceStep(x){ if (x <= 0) return 1; var p = Math.pow(10, Math.floor(Math.log10(x))), f = x/p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p; }
-  function cajaIni(){ return 0; } // la caja arranca en 0 al primer registro: todo lo demás lo calcula el tablero
+  // Caja al 31/12/2025 por avión, en USD (la informó Lucas). Solo se suma en «Todo en USD».
+  var CAJA_INI = { S091: 18000, C150: 5000 };
+  function cajaIniPartes(){
+    if (state.cur !== "UNI") return [];
+    var sel = acSel(), out = [];
+    if (!sel.length || sel.indexOf("S091") >= 0) out.push(["S091", CAJA_INI.S091]);
+    if (!sel.length || sel.indexOf("IQB") >= 0 || sel.indexOf("FPJ") >= 0) out.push(["C150 (IQB + FPJ)", CAJA_INI.C150]);
+    return out;
+  }
+  function cajaIni(){ return cajaIniPartes().reduce(function(t, p){ return t + p[1]; }, 0); }
   // Cascada: saldo al inicio del período, resultado de cada mes (verde suma, rojo resta) y caja teórica al cierre
   function renderChart(list){
     var ks = monthSpan(list), data = {};
@@ -624,7 +637,7 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
       el.addEventListener("pointerleave", function(){ tip.hidden = true; dimSel(); });
       el.addEventListener("click", function(){ var k = steps[+el.getAttribute("data-i")].k; state.selMes = state.selMes === k ? null : k; tip.hidden = true; render(); });
     });
-    box.querySelector(".hit0").addEventListener("pointermove", function(ev){ tip.innerHTML = '<div class="t">Saldo al inicio</div>' + row("Resultado del " + fmtDate(primera) + " al " + fmtDate(new Date(start.getTime() - 864e5)), fmtM(prev)) + row("Inicio del período", fmtM(open), true); place(ev); });
+    box.querySelector(".hit0").addEventListener("pointermove", function(ev){ tip.innerHTML = '<div class="t">Saldo al inicio</div>' + cajaIniPartes().map(function(p){ return row("Caja " + p[0] + " al 31/12/2025", fmtM(p[1])); }).join("") + (prev ? row("Resultado del 01/01/2026 al " + fmtDate(new Date(start.getTime() - 864e5)), fmtM(prev)) : "") + row("Inicio del período", fmtM(open), true); place(ev); });
     box.querySelector(".hit1").addEventListener("pointermove", function(ev){ tip.innerHTML = '<div class="t">Caja teórica</div>' + row("Inicio", fmtM(open)) + row("Resultado del período", fmtM(close - open)) + row("Caja teórica", fmtM(close), true); place(ev); });
     [".hit0", ".hit1"].forEach(function(c){ box.querySelector(c).addEventListener("pointerleave", function(){ tip.hidden = true; }); });
     // Caja teórica para cruzar con caja y bancos
@@ -632,7 +645,7 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
     var acs = acSel(), aviso = state.cur === "UNI" ? 'Ojo: «Todo en USD» convierte los pesos al dólar de cada día; para cruzar con caja y bancos usá «Solo $» y «Solo US$» por separado.' : acs.length ? 'Ojo: hay filtro de avión, así que esto no es la caja total.' : '';
     $("caja").innerHTML = '<div class="caja-row"><div><span class="flabel">Caja teórica al '+fmtDate(corte)+'</span><b class="num caja-v '+(close < 0 ? 'down' : '')+'">'+fmtM(close)+'</b></div>' +
 
-      '<p class="sub" style="margin:0;flex:1 1 280px">Caja teórica = todos los ingresos − todos los egresos registrados desde el '+fmtDate(primera)+' (primer registro, con caja en 0) hasta esa fecha'+(state.cur === "UNI" ? '' : ', solo en '+(state.cur === "ARS" ? 'pesos' : 'dólares'))+'.'+(aviso ? '<br><b>'+aviso+'</b>' : '')+'</p></div>';
+      '<p class="sub" style="margin:0;flex:1 1 280px">Caja teórica = '+(cajaIniPartes().length ? 'caja al 31/12/2025 ('+cajaIniPartes().map(function(p){ return p[0] + ' ' + fmtM(p[1]); }).join(' + ')+') + ' : 'caja en 0 al 31/12/2025 + ')+'ingresos − egresos desde el 01/01/2026 hasta esa fecha'+(state.cur === "UNI" ? '' : ', solo en '+(state.cur === "ARS" ? 'pesos' : 'dólares') + ' (la caja inicial de cada avión está en USD y se suma solo en «Todo en USD»)')+'. No se toman movimientos de 2024 y 2025.'+(aviso ? '<br><b>'+aviso+'</b>' : '')+'</p></div>';
     var t = '<table><thead><tr><th>Mes</th><th class="r">Ingresos</th><th class="r">Egresos</th><th class="r">Resultado</th><th class="r">Caja al cierre</th></tr></thead><tbody>' +
       '<tr><td>Inicio</td><td></td><td></td><td></td><td class="r"><b>'+fmtM(open)+'</b></td></tr>';
     steps.forEach(function(st){ var d = data[st.k];
@@ -939,7 +952,7 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
   function aluIndex(){
     // Las cuentas arrancan en la fecha «Desde» de la pestaña «Saldo horas» (antes no había rutina de carga)
     var desde = aluDesde();
-    var ing = state.movs.filter(function(m){ return m.kind === "ing" && m.who && m.date >= desde; });
+    var ing = (state.movsAll || state.movs).filter(function(m){ return m.kind === "ing" && m.who && m.date >= desde; });
     var vu = (state.vu && state.vu.vuelos) || [], sim = (state.vu && state.vu.sim) || [];
     var ini = (state.vu && state.vu.ini) || [];
     var key = nameIndex(ing.map(function(m){ return m.who; }).concat(vu.map(function(v){ return v[1]; }), sim.map(function(s){ return s[1]; }), ini.map(function(x){ return x[0]; })));
