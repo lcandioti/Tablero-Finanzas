@@ -358,8 +358,8 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
   var STORE = "gen-fin-datos", KEYS = "gen-fin-key", PREFS = "gen-fin";
   var MESES = ["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
   var MESES_L = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
-  var AC_ORDER = ["IQB","S091","FPJ","CMD","Simulador"];
-  var AC_VAR = {IQB:"--s1",S091:"--s2",FPJ:"--s3",CMD:"--s4",Simulador:"--s5"};
+  var AC_ORDER = ["IQB","S091","FPJ","RYM","CMD","Simulador"];
+  var AC_VAR = {IQB:"--s1",S091:"--s2",FPJ:"--s3",RYM:"--s4",CMD:"--s4",Simulador:"--s5"};
 
   var state = { saldo: null, saldoVer: "pos", saldoAll: false, movs: null, period: "12m", from: "", to: "", cur: "ARS", casa: "blue", ac: {}, tipo: "", showTable: false, rates: {}, ratesErr: {} };
   try {
@@ -939,7 +939,7 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
       .catch(function(e){ state.vuErr = String(e.message || e); if (state.movs) renderAlumno(); });
   }
   function grupoDe(){
-    var by = { IQB: "Cessna 150", FPJ: "Cessna 150", S091: "Bristell NG5", CMD: "Piper PA-11" }, sim = "Simulador";
+    var by = { IQB: "Cessna 150", FPJ: "Cessna 150", S091: "Bristell NG5", RYM: "Piper PA-11", CMD: "Piper PA-11" }, sim = "Simulador";
     var av = state.vu && state.vu.tar && state.vu.tar.aviones;
     (av || []).forEach(function(a){
       var mats = String(a[1]).toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
@@ -976,7 +976,7 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
     }
     vu.forEach(function(v){
       var d = parseDate(v[0]), h = parseHours(v[6]); if (!d || d < desde || !(h > 0 && h <= 24)) return;
-      var ac = String(v[7] || "").toUpperCase(); if (!/^(IQB|FPJ|S091)$/.test(ac) && !A[key(v[1])]) return;
+      var ac = String(v[7] || "").toUpperCase(); if (!/^(IQB|FPJ|S091|RYM)$/.test(ac) && !A[key(v[1])]) return;
       var a = cuenta(v[1]); if (!a) return;
       a.vuelos.push({ date: d, ac: ac || "Sin avión", inst: clean(v[3]), fin: clean(v[2]).toUpperCase(), h: h });
     });
