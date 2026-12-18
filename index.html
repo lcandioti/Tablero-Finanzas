@@ -872,12 +872,13 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
     ["var", "Variables por hora (US$/h)", "c"],
     ["", "Reservas por hora", "s"],
     ["ohm", "Overhaul de motor (US$)", "i"], ["tbom", "TBO del motor (h)", "i"], ["ohh", "Overhaul de hélice (US$)", "i"], ["tboh", "TBO de la hélice (h)", "i"],
+    ["ifac", "Factor de horas para inspecciones (vacío = 1,3)", "i"],
     ["i25", "Inspección de 25 h (US$)", "i"], ["i50", "Inspección de 50 h (US$)", "i"], ["i100", "Inspección de 100 h (US$)", "i"],
     ["buj", "Bujías (US$)", "i"], ["bujh", "Vida de las bujías (h)", "i"],
     ["cab", "Cables de encendido (US$)", "i"], ["cabh", "Vida de los cables de encendido (h)", "i"],
     ["esc", "Caño de escape (US$)", "i"], ["esch", "Vida del caño de escape (h)", "i"],
     ["ores", "Otras reservas (US$/h)", "i"],
-    ["rMot", "Motor", "d"], ["rHel", "Hélice", "d"], ["rI25", "Inspección de 25 h", "d"], ["rI50", "Inspección de 50 h", "d"], ["rI100", "Inspección de 100 h", "d"],
+    ["rMot", "Motor", "d"], ["rHel", "Hélice", "d"], ["rI25", "Inspección de 25 h (÷ 25 h × factor)", "d"], ["rI50", "Inspección de 50 h (÷ 50 h × factor)", "d"], ["rI100", "Inspección de 100 h (÷ 100 h × factor)", "d"],
     ["rBuj", "Bujías", "d"], ["rCab", "Cables de encendido", "d"], ["rEsc", "Caño de escape", "d"], ["rOtr", "Otras reservas", "d"],
     ["res", "Reservas por hora (US$/h)", "c"],
     ["", "Fijos", "s"],
@@ -946,7 +947,9 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
     r.vComb = ars(n("cons") * n("combA")); r.vAce = ars(n("aceC") * n("aceA")); r.vOtv = n("otv");
     r.var = r.vComb + r.vAce + r.vOtv;
     r.rMot = por("ohm", "tbom"); r.rHel = por("ohh", "tboh");
-    r.rI25 = n("i25") / 25; r.rI50 = n("i50") / 50; r.rI100 = n("i100") / 100;
+    // Inspecciones: costo ÷ (intervalo × factor). Ej.: 50 h × 1,3 = 65 h; US$ 800 ÷ 65 = US$ 12,3/h
+    var fac = n("ifac") || 1.3;
+    r.rI25 = n("i25") / (25 * fac); r.rI50 = n("i50") / (50 * fac); r.rI100 = n("i100") / (100 * fac);
     r.rBuj = por("buj", "bujh"); r.rCab = por("cab", "cabh"); r.rEsc = por("esc", "esch"); r.rOtr = n("ores");
     r.res = r.rMot + r.rHel + r.rI25 + r.rI50 + r.rI100 + r.rBuj + r.rCab + r.rEsc + r.rOtr;
     r.fij = ars((n("segA") + n("hangA")) * 12) + n("anual") + n("ofij");
