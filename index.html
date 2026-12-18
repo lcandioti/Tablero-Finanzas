@@ -130,11 +130,13 @@ select.sel{border:1px solid var(--line);background:var(--surface);border-radius:
 #cos-tbl tr.res td{font-weight:600}
 /* Encabezado de aviones fijo al desplazarse por la tabla */
 .cos-scroll{max-height:calc(100vh - 260px);min-height:320px;overflow:auto;border:1px solid var(--line);border-radius:var(--r)}
-.cos-scroll thead th{position:sticky;top:0;z-index:2;background:var(--surface);color:var(--fg);font-family:var(--f-body);font-size:.95rem;font-weight:700;letter-spacing:0;text-transform:none;border-bottom:none;padding:10px 8px 12px;vertical-align:bottom;box-shadow:inset 0 -2px 0 var(--brand),0 2px 4px rgba(0,0,0,.08)}
+.cos-scroll thead th{position:sticky;top:0;z-index:4;background:var(--surface);color:var(--fg);font-family:var(--f-body);font-size:.95rem;font-weight:700;letter-spacing:0;text-transform:none;border-bottom:none;padding:10px 8px 12px;vertical-align:bottom;box-shadow:inset 0 -2px 0 var(--brand),0 2px 4px rgba(0,0,0,.08)}
 .cos-scroll thead th .sub{display:block;font-family:var(--f-mono);font-size:.68rem;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .cos-scroll td:first-child,.cos-scroll th:first-child{position:sticky;left:0;background:var(--surface);z-index:1}
-.cos-scroll thead th:first-child{z-index:3}
+.cos-scroll thead th:first-child{z-index:5}
 .cos-scroll tr.sec td:first-child{background:var(--grid)}
+/* Cada sección queda fija debajo del encabezado hasta que llega la siguiente */
+.cos-scroll tr.sec td{position:sticky;top:var(--thh,58px);z-index:3;box-shadow:0 1px 0 var(--axis)}
 #cos-tbl tr.det td{color:var(--fg2);padding-top:3px;padding-bottom:3px}#cos-tbl tr.det td:first-child{padding-left:24px}
 .alulink{cursor:pointer;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}.alulink:hover{text-decoration-color:var(--fg2)}
 table{border-collapse:collapse;width:100%;font-size:.84rem}
@@ -984,6 +986,7 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
     }
     $("dat-tbl").innerHTML = tabla(true).replace(/<tr class="sec"><td colspan="\d+">Resultado<\/td><\/tr>/, "");
     $("cos-tbl").innerHTML = tabla(false);
+    ["dat-tbl", "cos-tbl"].forEach(function(id){ var el = $(id), th = el.querySelector("thead"); if (th && th.offsetHeight) el.style.setProperty("--thh", th.offsetHeight + "px"); });
     $("cos-tcv").textContent = mepTx; $("dat-mep").textContent = mepTx;
     if (foco){ var el = document.querySelector('[data-cos="'+foco+'"]'); if (el){ el.focus(); try { var l = el.value.length; el.setSelectionRange(l, l); } catch(e) {} } }
     $("cos-note").innerHTML = 'Reservas: costo de cada evento dividido por su intervalo en horas, devengado en cada hora volada aunque el gasto llegue después. Fijos por hora: dependen de las horas esperadas por año. Punto de equilibrio: horas por mes con las que la tarifa, menos el costo directo, cubre los fijos. El honorario del instructor se toma en todas las horas; en vuelos sin instructor el margen es mayor.';
