@@ -128,6 +128,13 @@ select.sel{border:1px solid var(--line);background:var(--surface);border-radius:
 .cin{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--axis);border-radius:4px;padding:3px 6px;width:96px;text-align:right}.cin:focus{outline:2px solid var(--brand);outline-offset:-1px}
 #cos-tbl tr.sec td,#dat-tbl tr.sec td{background:var(--grid);font-weight:600;font-family:var(--f-mono);font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;color:var(--fg2)}
 #cos-tbl tr.res td{font-weight:600}
+/* Encabezado de aviones fijo al desplazarse por la tabla */
+.cos-scroll{max-height:calc(100vh - 260px);min-height:320px;overflow:auto;border:1px solid var(--line);border-radius:var(--r)}
+.cos-scroll thead th{position:sticky;top:0;z-index:2;background:var(--surface);color:var(--fg);font-family:var(--f-body);font-size:.95rem;font-weight:700;letter-spacing:0;text-transform:none;border-bottom:2px solid var(--brand);padding:10px 8px;vertical-align:bottom;box-shadow:0 2px 4px rgba(0,0,0,.06)}
+.cos-scroll thead th .sub{display:block;font-family:var(--f-mono);font-size:.68rem;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.cos-scroll td:first-child,.cos-scroll th:first-child{position:sticky;left:0;background:var(--surface);z-index:1}
+.cos-scroll thead th:first-child{z-index:3}
+.cos-scroll tr.sec td:first-child{background:var(--grid)}
 #cos-tbl tr.det td{color:var(--fg2);padding-top:3px;padding-bottom:3px}#cos-tbl tr.det td:first-child{padding-left:24px}
 .alulink{cursor:pointer;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}.alulink:hover{text-decoration-color:var(--fg2)}
 table{border-collapse:collapse;width:100%;font-size:.84rem}
@@ -359,7 +366,7 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
     <div class="phead"><h2 id="h-cos">Costos teóricos por hora</h2><span class="sub" id="cos-tcv"></span></div>
     <p class="sub" style="margin:0">Montos en US$, calculados con lo cargado en la solapa «Datos» y el dólar MEP del último día publicado. La tarifa y el % del instructor salen de la pestaña Tarifas de la planilla.</p>
     <div class="kpis" id="cos-kpis" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))"></div>
-    <div class="tbl" id="cos-tbl"></div>
+    <div class="tbl cos-scroll" id="cos-tbl"></div>
     <p class="sub" id="cos-note" style="margin:0"></p>
   </section>
   </div>
@@ -371,7 +378,7 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
         <span class="sub" id="cos-estado"></span><button class="btn" id="cos-hist" type="button">Descargar historial</button><button class="btn" id="cos-exp" type="button">Exportar</button><label class="btn" style="cursor:pointer">Importar<input type="file" id="cos-imp" accept=".json,application/json" hidden></label></div>
     </div>
     <p class="sub" style="margin:0">Cada dato en la moneda que indica su nombre; los montos en pesos se pasan a dólares con el dólar MEP del último día publicado. Lo que cargues acá se guarda solo, se comparte entre dispositivos y lo usan «Costos teóricos» y la previsión de «Análisis Alumnos».</p>
-    <div class="tbl" id="dat-tbl"></div>
+    <div class="tbl cos-scroll" id="dat-tbl"></div>
     <p class="sub" id="dat-note" style="margin:0"></p>
   </section>
   </div>
@@ -965,7 +972,7 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
       if (!r.cargado || !r.tarU) return k(a[1], "—", r.cargado ? "Esperando el dólar MEP" : "Sin datos cargados");
       return k(a[1] + " · costo/h", "US$ " + cosFmt("tot", r.tot), "Margen " + cosFmt("marP", r.marP) + " · equilibrio " + (typeof r.pe === "number" ? cosFmt("pe", r.pe) + " h/mes" : r.pe || "—"), r.mar < 0 ? "down" : ""); }).join("");
     var foco = document.activeElement && document.activeElement.getAttribute && document.activeElement.getAttribute("data-cos");
-    var cab = '<table><thead><tr><th>Concepto</th>' + COS_AV.map(function(a){ return '<th class="r">'+esc(a[1])+(R[a[0]].nombre ? '<br><span class="sub" style="text-transform:none;letter-spacing:0">'+esc(R[a[0]].nombre)+'</span>' : '')+'</th>'; }).join("") + '</tr></thead><tbody>';
+    var cab = '<table><thead><tr><th>Concepto</th>' + COS_AV.map(function(a){ return '<th class="r">'+esc(a[1])+(R[a[0]].nombre ? '<span class="sub">'+esc(R[a[0]].nombre)+'</span>' : '')+'</th>'; }).join("") + '</tr></thead><tbody>';
     function tabla(entrada){
       return cab + COS_FILAS.filter(function(f){ return f[2] === "s" || (f[2] === "i") === entrada; }).map(function(f){
         if (f[2] === "s") return '<tr class="sec"><td colspan="'+(COS_AV.length + 1)+'">'+esc(f[1])+'</td></tr>';
