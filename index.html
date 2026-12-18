@@ -128,6 +128,7 @@ select.sel{border:1px solid var(--line);background:var(--surface);border-radius:
 .cin{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--axis);border-radius:4px;padding:3px 6px;width:96px;text-align:right}.cin:focus{outline:2px solid var(--brand);outline-offset:-1px}
 #cos-tbl tr.sec td,#dat-tbl tr.sec td{background:var(--grid);font-weight:600;font-family:var(--f-mono);font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;color:var(--fg2)}
 #cos-tbl tr.res td{font-weight:600}
+#cos-tbl tr.det td{color:var(--fg2);padding-top:3px;padding-bottom:3px}#cos-tbl tr.det td:first-child{padding-left:24px}
 .alulink{cursor:pointer;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}.alulink:hover{text-decoration-color:var(--fg2)}
 table{border-collapse:collapse;width:100%;font-size:.84rem}
 th{font-family:var(--f-mono);font-weight:500;font-size:.68rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);text-align:left;padding:6px 8px;border-bottom:1px solid var(--axis);white-space:nowrap}
@@ -855,10 +856,17 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
     ["", "Variables por hora", "s"],
     ["cons", "Consumo de combustible (L/h)", "i"], ["combA", "Precio del combustible (AR$/L)", "i"],
     ["aceC", "Consumo de aceite (L/h)", "i"], ["aceA", "Precio del aceite (AR$/L)", "i"], ["otv", "Otros variables (US$/h)", "i"],
+    ["vComb", "Combustible", "d"], ["vAce", "Aceite", "d"], ["vOtv", "Otros variables", "d"],
     ["var", "Variables por hora (US$/h)", "c"],
     ["", "Reservas por hora", "s"],
     ["ohm", "Overhaul de motor (US$)", "i"], ["tbom", "TBO del motor (h)", "i"], ["ohh", "Overhaul de hélice (US$)", "i"], ["tboh", "TBO de la hélice (h)", "i"],
-    ["insp", "Inspección periódica (US$)", "i"], ["insh", "Intervalo de inspección (h)", "i"], ["ores", "Otras reservas (US$/h)", "i"],
+    ["i25", "Inspección de 25 h (US$)", "i"], ["i50", "Inspección de 50 h (US$)", "i"], ["i100", "Inspección de 100 h (US$)", "i"],
+    ["buj", "Bujías (US$)", "i"], ["bujh", "Vida de las bujías (h)", "i"],
+    ["cab", "Cables de encendido (US$)", "i"], ["cabh", "Vida de los cables de encendido (h)", "i"],
+    ["esc", "Caño de escape (US$)", "i"], ["esch", "Vida del caño de escape (h)", "i"],
+    ["ores", "Otras reservas (US$/h)", "i"],
+    ["rMot", "Motor", "d"], ["rHel", "Hélice", "d"], ["rI25", "Inspección de 25 h", "d"], ["rI50", "Inspección de 50 h", "d"], ["rI100", "Inspección de 100 h", "d"],
+    ["rBuj", "Bujías", "d"], ["rCab", "Cables de encendido", "d"], ["rEsc", "Caño de escape", "d"], ["rOtr", "Otras reservas", "d"],
     ["res", "Reservas por hora (US$/h)", "c"],
     ["", "Fijos", "s"],
     ["segA", "Seguro (AR$/mes)", "i"], ["hangA", "Hangaraje (AR$/mes)", "i"], ["anual", "Inspección anual y papeles (US$/año)", "i"], ["ofij", "Otros fijos (US$/año)", "i"],
@@ -915,8 +923,13 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
     var d = (C.av && C.av[cod]) || {}, n = function(k){ return Number(d[k]) || 0; };
     var ars = function(v){ return tc ? v / tc : 0; };
     var r = {}, tf = cosTarifa(cod);
-    r.var = ars(n("cons") * n("combA") + n("aceC") * n("aceA")) + n("otv");
-    r.res = (n("tbom") ? n("ohm") / n("tbom") : 0) + (n("tboh") ? n("ohh") / n("tboh") : 0) + (n("insh") ? n("insp") / n("insh") : 0) + n("ores");
+    var por = function(c, h){ return n(h) ? n(c) / n(h) : 0; };
+    r.vComb = ars(n("cons") * n("combA")); r.vAce = ars(n("aceC") * n("aceA")); r.vOtv = n("otv");
+    r.var = r.vComb + r.vAce + r.vOtv;
+    r.rMot = por("ohm", "tbom"); r.rHel = por("ohh", "tboh");
+    r.rI25 = n("i25") / 25; r.rI50 = n("i50") / 50; r.rI100 = n("i100") / 100;
+    r.rBuj = por("buj", "bujh"); r.rCab = por("cab", "cabh"); r.rEsc = por("esc", "esch"); r.rOtr = n("ores");
+    r.res = r.rMot + r.rHel + r.rI25 + r.rI50 + r.rI100 + r.rBuj + r.rCab + r.rEsc + r.rOtr;
     r.fij = ars((n("segA") + n("hangA")) * 12) + n("anual") + n("ofij");
     r.fijh = n("hanio") ? r.fij / n("hanio") : 0;
     r.tar = tf ? tf.tar : 0; r.pct = tf ? tf.pct : 0; r.nombre = tf ? tf.nombre : "";
@@ -953,7 +966,7 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
     function tabla(entrada){
       return cab + COS_FILAS.filter(function(f){ return f[2] === "s" || (f[2] === "i") === entrada; }).map(function(f){
         if (f[2] === "s") return '<tr class="sec"><td colspan="'+(COS_AV.length + 1)+'">'+esc(f[1])+'</td></tr>';
-        return '<tr'+(f[2] === "r" ? ' class="res"' : '')+'><td>'+esc(f[1])+'</td>' + COS_AV.map(function(a){
+        return '<tr'+(f[2] === "r" ? ' class="res"' : f[2] === "d" ? ' class="det"' : '')+'><td>'+esc(f[1])+'</td>' + COS_AV.map(function(a){
           if (f[2] === "i"){ var v = C.av[a[0]][f[0]]; return '<td class="r"><input class="cin" type="number" step="any" min="0" data-cos="'+a[0]+'|'+f[0]+'" value="'+(v === undefined || v === "" ? "" : esc(v))+'"></td>'; }
           var x = (f[2] === "r" || f[0] === "tarU" || f[0] === "inst") && !R[a[0]].cargado ? null : R[a[0]][f[0]], cls = (f[0] === "mar" || f[0] === "marP") && typeof x === "number" && x ? (x < 0 ? "down" : "up") : "";
           return '<td class="r num '+cls+'">'+cosFmt(f[0], x)+'</td>'; }).join("") + '</tr>';
