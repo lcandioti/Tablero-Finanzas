@@ -125,6 +125,9 @@ select.sel{border:1px solid var(--line);background:var(--surface);border-radius:
 .alu-tbl .sep{border-left:1px solid var(--line)}
 .alu-pago td{background:color-mix(in srgb, var(--fg) 4%, transparent)}
 .alu-sum>div .sub{white-space:nowrap}
+.cin{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--axis);border-radius:4px;padding:3px 6px;width:96px;text-align:right}.cin:focus{outline:2px solid var(--brand);outline-offset:-1px}
+#cos-tbl tr.sec td{background:var(--grid);font-weight:600;font-family:var(--f-mono);font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;color:var(--fg2)}
+#cos-tbl tr.res td{font-weight:600}
 .alulink{cursor:pointer;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}.alulink:hover{text-decoration-color:var(--fg2)}
 table{border-collapse:collapse;width:100%;font-size:.84rem}
 th{font-family:var(--f-mono);font-weight:500;font-size:.68rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);text-align:left;padding:6px 8px;border-bottom:1px solid var(--axis);white-space:nowrap}
@@ -220,6 +223,7 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
 .stick .tabs{margin-top:-8px;background:var(--bg)}
 @media (max-width:520px){.stick{gap:12px}.stick h1{font-size:1.5rem}.stick .sub{font-size:.75rem}}
 </style>
+<script>try{var t=localStorage.getItem("gen-tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}</script>
 </head>
 <body>
 
@@ -234,13 +238,14 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
     </div>
     <div class="status">
       <span id="status"><span class="dot"></span>Conectando con la planilla…</span>
-      <button class="btn" id="refresh" type="button">Actualizar</button>
+      <button class="btn" id="tema" type="button" title="Cambiar entre fondo claro y oscuro">Fondo claro</button><button class="btn" id="refresh" type="button">Actualizar</button>
     </div>
   </header>
 
   <nav class="tabs" role="tablist" aria-label="Secciones" id="tabs">
     <button class="tab" role="tab" type="button" data-view="fin" aria-selected="true" aria-controls="main">Finanzas</button>
     <button class="tab" role="tab" type="button" data-view="alu" aria-selected="false" aria-controls="view-alu">Análisis Alumnos</button>
+    <button class="tab" role="tab" type="button" data-view="cos" aria-selected="false" aria-controls="view-cos">Costos teóricos</button>
   </nav>
   </div>
 
@@ -344,6 +349,19 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
     </div>
     <p class="sub" style="margin:0">Todos los pagos (en su moneda original) y vuelos del alumno en orden de fecha, con el saldo de horas acumulado. No depende de los filtros de la pestaña Finanzas. También podés tocar un nombre en la tabla de arriba.</p>
     <div id="alu-body"></div>
+  </section>
+  </div>
+
+  <div class="view" id="view-cos" role="tabpanel" hidden>
+  <section class="panel" aria-labelledby="h-cos">
+    <div class="phead"><h2 id="h-cos">Costos teóricos por hora</h2>
+      <div class="alu-ctl"><label class="mfilter"><span class="flabel">Tipo de cambio (AR$ por US$)</span><input class="cin" type="number" step="any" min="0" id="cos-tc" style="width:110px"></label>
+        <span class="sub" id="cos-estado"></span><button class="btn" id="cos-exp" type="button">Exportar</button><label class="btn" style="cursor:pointer">Importar<input type="file" id="cos-imp" accept=".json,application/json" hidden></label></div>
+    </div>
+    <p class="sub" style="margin:0">Montos en US$. Las celdas con borde se cargan a mano y los cálculos se actualizan al instante. La tarifa y el % del instructor salen de la pestaña Tarifas de la planilla.</p>
+    <div class="kpis" id="cos-kpis" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))"></div>
+    <div class="tbl" id="cos-tbl"></div>
+    <p class="sub" id="cos-note" style="margin:0"></p>
   </section>
   </div>
 
@@ -732,7 +750,12 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
     if (!state.vu || !(state.movsAll || state.movs)) return null;
     var s = state.saldo || {}, ix = state.aluIdx || aluIndex(), A = ix.A, gs = {};
     var obs = {}; (s.rows || []).forEach(function(r){ var k = ix.key(r[0]); if (k && r[10]) obs[k] = r[10]; });
-    var costo = {}; costo[grupoDe()("IQB")] = Number(s.c150) || 0; costo[grupoDe()("S091")] = Number(s.s091) || 0;
+    var costo = {}, cosOrigen = {}; costo[grupoDe()("IQB")] = Number(s.c150) || 0; costo[grupoDe()("S091")] = Number(s.s091) || 0;
+    // Si hay costos teóricos cargados, la previsión usa el costo directo por hora (variables + reservas + instructor)
+    [["IQB", "FPJ"], ["S091"], ["RYM"], ["SIM"]].forEach(function(cods){
+      var vs = cods.map(cosCalc).filter(function(r){ return r.cargado && r.dir > 0; });
+      if (vs.length){ var g = grupoDe()(cods[0]); costo[g] = vs.reduce(function(t, r){ return t + r.dir; }, 0) / vs.length; cosOrigen[g] = 1; }
+    });
     var rows = Object.keys(A).map(function(k){
       var a = A[k], S = {}, up = null, uv = null, prev = 0;
       Object.keys(a.S || {}).forEach(function(g){ var v = Math.round(a.S[g] * 100) / 100; if (v){ S[g] = v; gs[g] = 1; if (v > 0) prev += v * (costo[g] || 0); } });
@@ -741,7 +764,7 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
     }).filter(function(r){ return Object.keys(r.S).length; });
     rows.sort(function(x, y){ return y.prev - x.prev || x.n.localeCompare(y.n, "es"); });
     var gr = grupoDe(); ["IQB", "S091", "RYM", "SIM"].forEach(function(m){ var g = gr(m); if (g && g !== m) gs[g] = 1; });   // columnas fijas, aunque estén en cero
-    return { rows: rows, cols: ordenGrupos(Object.keys(gs)), costo: costo, s: s };
+    return { rows: rows, cols: ordenGrupos(Object.keys(gs)), costo: costo, cosOrigen: cosOrigen, s: s };
   }
   function renderSaldo(){
     var s = state.saldo, panel = $("saldo-panel");
@@ -791,7 +814,7 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
     var kp = $("saldo-kpis");
     kp.style.gridTemplateColumns = "repeat(auto-fit,minmax(150px,1fr))";
     kp.innerHTML =
-      k("Previsión", usd(prevT), "Horas a favor × costo/h: " + cols.filter(function(g){ return cc.costo[g]; }).map(function(g){ return "US$ " + fmtInt(cc.costo[g]) + " " + corto(g); }).join(" · ") + (sinCosto.length ? " (" + sinCosto.join(" y ") + " sin costo/h)" : "")) +
+      k("Previsión", usd(prevT), "Horas a favor × costo/h: " + cols.filter(function(g){ return cc.costo[g]; }).map(function(g){ return "US$ " + fmtInt(cc.costo[g]) + " " + corto(g) + (cc.cosOrigen[g] ? "*" : ""); }).join(" · ") + (Object.keys(cc.cosOrigen).length ? " (*costo directo de «Costos teóricos»)" : "") + (sinCosto.length ? " (" + sinCosto.join(" y ") + " sin costo/h)" : "")) +
       cols.map(function(g){ return k("A favor en " + corto(g), hk(pos[g] || 0) + '<small>h</small>', corto(g) === "C150" ? "IQB + FPJ" : corto(g) === "Simulador" ? "Horas de simulador" : "Horas pagas sin volar"); }).join("") +
       k("Voló más de lo pagado", hk(-hNeg) + '<small>h</small>', fmtInt(nNeg) + (nNeg === 1 ? " persona" : " personas") + " (incluye instructores y pagos anteriores al " + esc(s.desde || fecha4(aluDesde())) + ")") +
       '';
@@ -810,8 +833,151 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
             return '<td class="r '+(v>0?'up':v<0?'down':'')+'" title="'+(G.ini ? 'Inicial '+fmtHs(G.ini)+' h · ' : '')+'Pagó '+h1(G.pag)+' h · '+(corto(g) === "Simulador" ? 'usó ' : 'voló ')+h1(G.vol)+' h">'+fmtHs(v)+'</td>'; }).join("") +
           '<td class="r"><b>'+(r.prev ? usd(r.prev) : '—')+'</b></td><td class="num">'+(r.up ? fecha4(r.up) : '—')+'</td><td class="num">'+(r.uv ? fecha4(r.uv) : '—')+'</td><td class="wrapc sub">'+esc(r.obs)+'</td></tr>';
       }).join("") + '</tbody></table>' + (total > 25 ? '<p style="margin:8px 0 0"><button class="link" type="button" id="saldo-more">'+(state.saldoAll ? 'Ver solo los primeros 25' : 'Ver todos ('+total+')')+'</button></p>' : '') : '<p class="sub">Nadie en esta categoría.</p>';
-    $("saldo-note").innerHTML = 'Calculado al día de hoy, por proyecto: saldo inicial (pestaña «Saldo inicial alumnos») + horas pagadas (Ingresos) − horas voladas (Vuelo y Simulador) desde el '+esc(s.desde || fecha4(aluDesde()))+'. Son las mismas cuentas de «Pagos y vuelos por alumno». Los costos por hora de C150 y S091 se cambian en la pestaña «Saldo horas» de la planilla.';
+    $("saldo-note").innerHTML = 'Calculado al día de hoy, por proyecto: saldo inicial (pestaña «Saldo inicial alumnos») + horas pagadas (Ingresos) − horas voladas (Vuelo y Simulador) desde el '+esc(s.desde || fecha4(aluDesde()))+'. Son las mismas cuentas de «Pagos y vuelos por alumno». La previsión valúa las horas a favor al costo directo por hora de la solapa «Costos teóricos»; para un avión sin costos cargados usa el costo/h de la pestaña «Saldo horas».';
   }
+
+  // ---------- Costos teóricos por hora (se cargan en el tablero, se guardan en este navegador) ----------
+  var COS_STORE = "gen-fin-costos";
+  var COS_AV = [["IQB", "IQB"], ["FPJ", "FPJ"], ["S091", "S091"], ["RYM", "RYM"], ["SIM", "Simulador"]];
+  // [clave, etiqueta, tipo]  tipo: i = dato a cargar, s = sección, otro = cálculo
+  var COS_FILAS = [
+    ["", "Variables por hora", "s"],
+    ["cons", "Consumo de combustible (L/h)", "i"], ["comb", "Precio del combustible (US$/L)", "i"], ["acei", "Aceite y otros variables (US$/h)", "i"],
+    ["var", "Variables por hora (US$/h)", "c"],
+    ["", "Reservas por hora", "s"],
+    ["ohm", "Overhaul de motor (US$)", "i"], ["tbom", "TBO del motor (h)", "i"], ["ohh", "Overhaul de hélice (US$)", "i"], ["tboh", "TBO de la hélice (h)", "i"],
+    ["insp", "Inspección periódica (US$)", "i"], ["insh", "Intervalo de inspección (h)", "i"], ["ores", "Otras reservas (US$/h)", "i"],
+    ["res", "Reservas por hora (US$/h)", "c"],
+    ["", "Fijos anuales", "s"],
+    ["seg", "Seguro (US$/año)", "i"], ["hang", "Hangar (US$/año)", "i"], ["anual", "Inspección anual y papeles (US$/año)", "i"], ["ofij", "Otros fijos (US$/año)", "i"],
+    ["fij", "Fijos anuales (US$)", "c"], ["hanio", "Horas esperadas por año", "i"], ["fijh", "Fijos por hora (US$/h)", "c"],
+    ["", "Resultado", "s"],
+    ["tar", "Tarifa por hora (AR$)", "c"], ["pct", "% instructor", "c"], ["tarU", "Tarifa por hora (US$)", "c"], ["inst", "Honorario instructor (US$/h)", "c"],
+    ["dir", "Costo directo por hora (US$/h)", "r"], ["tot", "Costo total por hora (US$/h)", "r"], ["mar", "Margen por hora (US$)", "r"], ["marP", "Margen sobre la tarifa", "r"], ["pe", "Punto de equilibrio (h/mes)", "r"]
+  ];
+  function cosDatos(){
+    if (!state.cos){ try { state.cos = JSON.parse(localStorage.getItem(COS_STORE) || "null"); } catch(e) {} }
+    if (!state.cos || typeof state.cos !== "object") state.cos = {};
+    if (!state.cos.av) state.cos.av = {};
+    COS_AV.forEach(function(a){ if (!state.cos.av[a[0]]) state.cos.av[a[0]] = {}; });
+    return state.cos;
+  }
+  function cosGuardar(){ try { localStorage.setItem(COS_STORE, JSON.stringify(state.cos)); } catch(e) {} }
+  // Se guardan también en el Apps Script (compartidos entre dispositivos). Gana la versión editada más tarde.
+  var cosSubirT, cosEstado = "";
+  function cosSubir(){
+    if (!KEY || !state.cos) return;
+    cosEstado = "guardando"; cosPintarEstado();
+    fetch(API + "?d=cos&k=" + encodeURIComponent(KEY) + "&v=" + encodeURIComponent(JSON.stringify(state.cos)) + "&t=" + Date.now(), { credentials: "omit" })
+      .then(function(r){ return r.json(); })
+      .then(function(j){ cosEstado = j && j.ok ? "ok" : "error: " + (j && j.error || "sin respuesta"); cosPintarEstado(); })
+      .catch(function(e){ cosEstado = "error: " + (e.message || e); cosPintarEstado(); });
+  }
+  function cosDelServidor(srv){
+    var loc = cosDatos();
+    if (srv && srv.av && (Number(srv.ts) || 0) > (Number(loc.ts) || 0)){ state.cos = srv; cosDatos(); cosGuardar(); cosEstado = "ok"; if (state.view === "cos") renderCostos(); renderSaldo(); }
+    else if (loc.ts && (!srv || (Number(srv.ts) || 0) < Number(loc.ts))) cosSubir();   // cargado sin conexión: se sube
+    else { cosEstado = srv ? "ok" : ""; cosPintarEstado(); }
+  }
+  function cosPintarEstado(){
+    var el = $("cos-estado"); if (!el) return;
+    el.innerHTML = cosEstado === "guardando" ? '<span class="dot"></span>Guardando…' : cosEstado === "ok" ? '<span class="dot live"></span>Guardado y compartido' :
+      cosEstado ? '<span class="dot err"></span>No se pudo guardar online (' + esc(cosEstado.replace(/^error: /, "")) + '). Queda guardado en este navegador.' : '';
+  }
+  function cosTarifa(cod){
+    var av = (state.vu && state.vu.tar && state.vu.tar.aviones) || [];
+    var f = av.filter(function(a){ var m = String(a[1]).toUpperCase().split(/[^A-Z0-9]+/); return m.indexOf(cod) >= 0 || (cod === "SIM" && /^sim/i.test(a[0])); })[0];
+    if (!f) return null;
+    var t = typeof f[2] === "number" ? f[2] : parseAmt(f[2]) || 0;
+    var p = typeof f[3] === "number" ? f[3] : parseFloat(String(f[3]).replace(",", ".")) || 0;
+    if (/%/.test(String(f[3])) || p > 1) p = p / 100;
+    return { nombre: f[0], tar: t, pct: p };
+  }
+  function cosCalc(cod){
+    var C = cosDatos(), d = C.av[cod], n = function(k){ return Number(d[k]) || 0; }, tc = Number(C.tc) || 0;
+    var r = {}, tf = cosTarifa(cod);
+    r.var = n("cons") * n("comb") + n("acei");
+    r.res = (n("tbom") ? n("ohm") / n("tbom") : 0) + (n("tboh") ? n("ohh") / n("tboh") : 0) + (n("insh") ? n("insp") / n("insh") : 0) + n("ores");
+    r.fij = n("seg") + n("hang") + n("anual") + n("ofij");
+    r.fijh = n("hanio") ? r.fij / n("hanio") : 0;
+    r.tar = tf ? tf.tar : 0; r.pct = tf ? tf.pct : 0; r.nombre = tf ? tf.nombre : "";
+    r.tarU = tc ? r.tar / tc : 0;
+    r.inst = r.tarU * r.pct;
+    r.dir = r.var + r.res + r.inst;
+    r.tot = r.dir + r.fijh;
+    r.mar = r.tarU ? r.tarU - r.tot : 0;
+    r.marP = r.tarU ? r.mar / r.tarU : 0;
+    r.pe = !r.tarU ? null : r.tarU - r.dir <= 0 ? "No cubre" : r.fij / 12 / (r.tarU - r.dir);
+    r.cargado = Object.keys(d).some(function(k){ return Number(d[k]); });
+    return r;
+  }
+  function cosFmt(k, v){
+    if (v === null || v === undefined || v === "") return "—";
+    if (typeof v === "string") return v;
+    if (k === "tar") return "$ " + fmtInt(v);
+    if (k === "pct") return Math.round(v * 100) + "%";
+    if (k === "marP") return (v * 100).toLocaleString("es-AR", {minimumFractionDigits:1, maximumFractionDigits:1}) + "%";
+    if (k === "fij") return "US$ " + fmtInt(v);
+    if (k === "pe") return v.toLocaleString("es-AR", {minimumFractionDigits:1, maximumFractionDigits:1});
+    return v.toLocaleString("es-AR", {minimumFractionDigits:2, maximumFractionDigits:2});
+  }
+  function renderCostos(){
+    var C = cosDatos(), R = {};
+    COS_AV.forEach(function(a){ R[a[0]] = cosCalc(a[0]); });
+    if (document.activeElement !== $("cos-tc")) $("cos-tc").value = C.tc || "";
+    function k(t, v, d, cls){ return '<div class="kpi"><span class="k">'+esc(t)+'</span><span class="v num'+(cls?' '+cls:'')+'">'+v+'</span><span class="d">'+d+'</span></div>'; }
+    $("cos-kpis").innerHTML = COS_AV.map(function(a){ var r = R[a[0]];
+      if (!r.cargado || !r.tarU) return k(a[1], "—", r.cargado ? "Falta el tipo de cambio" : "Sin datos cargados");
+      return k(a[1] + " · costo/h", "US$ " + cosFmt("tot", r.tot), "Margen " + cosFmt("marP", r.marP) + " · equilibrio " + (typeof r.pe === "number" ? cosFmt("pe", r.pe) + " h/mes" : r.pe || "—"), r.mar < 0 ? "down" : ""); }).join("");
+    var foco = document.activeElement && document.activeElement.getAttribute && document.activeElement.getAttribute("data-cos");
+    $("cos-tbl").innerHTML = '<table><thead><tr><th>Concepto</th>' + COS_AV.map(function(a){ return '<th class="r">'+esc(a[1])+(R[a[0]].nombre ? '<br><span class="sub" style="text-transform:none;letter-spacing:0">'+esc(R[a[0]].nombre)+'</span>' : '')+'</th>'; }).join("") + '</tr></thead><tbody>' +
+      COS_FILAS.map(function(f){
+        if (f[2] === "s") return '<tr class="sec"><td colspan="'+(COS_AV.length + 1)+'">'+esc(f[1])+'</td></tr>';
+        return '<tr'+(f[2] === "r" ? ' class="res"' : '')+'><td>'+esc(f[1])+'</td>' + COS_AV.map(function(a){
+          if (f[2] === "i"){ var v = C.av[a[0]][f[0]]; return '<td class="r"><input class="cin" type="number" step="any" min="0" data-cos="'+a[0]+'|'+f[0]+'" value="'+(v === undefined || v === "" ? "" : esc(v))+'"></td>'; }
+          var x = f[2] === "r" && !R[a[0]].cargado ? null : R[a[0]][f[0]], cls = (f[0] === "mar" || f[0] === "marP") && typeof x === "number" && x ? (x < 0 ? "down" : "up") : "";
+          return '<td class="r num '+cls+'">'+cosFmt(f[0], x)+'</td>'; }).join("") + '</tr>';
+      }).join("") + '</tbody></table>';
+    if (foco){ var el = document.querySelector('[data-cos="'+foco+'"]'); if (el){ el.focus(); try { var l = el.value.length; el.setSelectionRange(l, l); } catch(e) {} } }
+    $("cos-note").innerHTML = 'Reservas: costo de cada evento dividido por su intervalo en horas, devengado en cada hora volada aunque el gasto llegue después. Fijos por hora: dependen de las horas esperadas por año. Punto de equilibrio: horas por mes con las que la tarifa, menos el costo directo, cubre los fijos. El honorario del instructor se toma en todas las horas; en vuelos sin instructor el margen es mayor.' +
+      (C.ts ? ' Última edición: ' + new Date(C.ts).toLocaleString("es-AR", {dateStyle: "short", timeStyle: "short"}) + '.' : '') + ' Se guardan en el Apps Script (compartidos entre dispositivos, sin pestaña en la planilla). «Exportar» baja una copia de respaldo.';
+    cosPintarEstado();
+  }
+  document.addEventListener("input", function(e){
+    var at = e.target.getAttribute && e.target.getAttribute("data-cos");
+    if (!at && e.target.id !== "cos-tc") return;
+    var C = cosDatos();
+    if (at){ var p = at.split("|"); C.av[p[0]][p[1]] = e.target.value === "" ? "" : Number(e.target.value); }
+    else C.tc = e.target.value === "" ? "" : Number(e.target.value);
+    C.ts = Date.now(); cosGuardar();
+    clearTimeout(cosSubirT); cosSubirT = setTimeout(cosSubir, 1200);
+  });
+  // Recalcula al salir de la celda o con Enter (así no se pisa lo que se está escribiendo)
+  document.addEventListener("change", function(e){ if (e.target.getAttribute && (e.target.getAttribute("data-cos") || e.target.id === "cos-tc")){ renderCostos(); renderSaldo(); } });
+  $("cos-exp").addEventListener("click", function(){
+    var n = new Date(), b = new TextEncoder().encode(JSON.stringify(cosDatos(), null, 2));
+    var url = URL.createObjectURL(new Blob([b], { type: "application/json" })), a = document.createElement("a");
+    a.href = url; a.download = "Costos teoricos - " + n.getFullYear() + "-" + String(n.getMonth() + 1).padStart(2, "0") + "-" + String(n.getDate()).padStart(2, "0") + ".json";
+    document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(url); a.remove(); }, 1500);
+  });
+  $("cos-imp").addEventListener("change", function(e){
+    var f = e.target.files && e.target.files[0]; if (!f) return;
+    f.text().then(function(t){ var d = JSON.parse(t); if (!d || !d.av) throw new Error("archivo inválido");
+      state.cos = d; cosDatos(); state.cos.ts = Date.now(); cosGuardar(); renderCostos(); cosSubir(); renderSaldo(); })
+      .catch(function(err){ $("cos-note").textContent = "No se pudo importar: " + (err.message || err); });
+    e.target.value = "";
+  });
+
+  // ---------- Fondo claro / oscuro (se guarda en este navegador) ----------
+  function temaActual(){ var t = document.documentElement.getAttribute("data-theme"); return t || (window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); }
+  function pintarTema(){ $("tema").textContent = temaActual() === "dark" ? "Fondo claro" : "Fondo oscuro"; }
+  $("tema").addEventListener("click", function(){
+    var t = temaActual() === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", t);
+    try { localStorage.setItem("gen-tema", t); } catch(e) {}
+    pintarTema(); try { render(); } catch(e) {}
+  });
+  pintarTema();
 
   function render(){
     if (!state.movs) return;
@@ -990,7 +1156,7 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
         state.vu = { vuelos: j.data.vuelos, sim: j.data.sim || [], tar: j.data.tar || null, ini: j.data.ini || [], ts: j.data.ts };
         state.vuErr = null;
         try { localStorage.setItem(VU_STORE, JSON.stringify(state.vu)); } catch(e) {}
-        state.aluIdx = null; if (state.movs){ renderAlumno(); renderSaldo(); }
+        state.aluIdx = null; if (state.movs){ renderAlumno(); renderSaldo(); } if (state.view === "cos") renderCostos();
       })
       .catch(function(e){ state.vuErr = String(e.message || e); if (state.movs) renderAlumno(); });
   }
@@ -1254,11 +1420,13 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
   });
   document.addEventListener("keydown", function(e){ var pk = e.target.closest && e.target.closest(".hrow.pick, .alulink"); if (pk && (e.key === "Enter" || e.key === " ")){ e.preventDefault(); pk.click(); } });
   function setView(v, push){
-    state.view = v === "alu" ? "alu" : "fin";
+    state.view = v === "alu" || v === "cos" ? v : "fin";
     $("main").hidden = state.view !== "fin";
     $("view-alu").hidden = state.view !== "alu";
+    $("view-cos").hidden = state.view !== "cos";
+    if (state.view === "cos") renderCostos();
     document.querySelectorAll("[data-view]").forEach(function(b){ b.setAttribute("aria-selected", String(b.getAttribute("data-view") === state.view)); });
-    if (push){ try { history.replaceState(null, "", state.view === "alu" ? "#alumnos" : location.pathname + location.search); } catch(x) {} }
+    if (push){ try { history.replaceState(null, "", state.view === "alu" ? "#alumnos" : state.view === "cos" ? "#costos" : location.pathname + location.search); } catch(x) {} }
     if (state.view === "fin") render();
   }
   function onCustom(){ state.from = $("f-from").value; state.to = $("f-to").value; savePrefs(); render(); }
@@ -1280,10 +1448,10 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
     try { return localStorage.getItem(KEYS) || ""; } catch(e) { return ""; }
   }
   var KEY = getKey();
-  state.view = /alumnos/i.test(location.hash) ? "alu" : "fin";
+  state.view = /alumnos/i.test(location.hash) ? "alu" : /costos/i.test(location.hash) ? "cos" : "fin";
   window.addEventListener("hashchange", function(){ if (/alumnos/i.test(location.hash)) setView("alu"); });
   function askKey(msg){
-    $("main").hidden = true; $("view-alu").hidden = true; $("tabs").hidden = true; $("keybox").hidden = false;
+    $("main").hidden = true; $("view-alu").hidden = true; $("view-cos").hidden = true; $("tabs").hidden = true; $("keybox").hidden = false;
     setStatus("warn", msg || "Falta la clave de acceso");
     $("keyin").focus();
   }
@@ -1310,6 +1478,7 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
           throw new Error((j && j.error) || "respuesta inválida");
         }
         apply(j.data);
+        cosDelServidor(j.cos);
         try { localStorage.setItem(STORE, JSON.stringify(j.data)); } catch(e) {}
       })
       .catch(function(err){
