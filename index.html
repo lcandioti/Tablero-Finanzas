@@ -888,7 +888,6 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
     ["inst", "Honorario instructor (US$/h)", "c"], ["tot", "Costo total por hora (US$/h)", "r"],
     ["mar", "Margen por hora (US$)", "r"], ["marP", "Margen sobre el precio", "r"], ["pe", "Punto de equilibrio (h/mes)", "r"],
     ["", "Resultado · hora en pack", "s"],
-    ["instP", "Honorario instructor (US$/h)", "c"], ["totP", "Costo total por hora (US$/h)", "r"],
     ["marK", "Margen por hora (US$)", "r"], ["marKP", "Margen sobre el precio", "r"], ["peP", "Punto de equilibrio (h/mes)", "r"]
   ];
   var COS_FMT = { marP: "pct1", marKP: "pct1", pct: "pct0", pe: "pe", peP: "pe", fij: "usd0" };
@@ -957,8 +956,9 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
     r.tar = n("precU") || (tf ? tf.tar : 0); r.tarP = n("precP");
     r.tarU = ars(r.tar); r.tarPU = ars(r.tarP);
     r.opr = r.var + r.res;
+    // El honorario del instructor es el mismo en la hora unitaria y en la de pack (% del precio unitario)
     function res(precio, sfx){
-      var inst = precio * r.pct, dir = r.opr + inst, tot = dir + r.fijh, mar = precio ? precio - tot : 0;
+      var inst = r.tarU * r.pct, dir = r.opr + inst, tot = dir + r.fijh, mar = precio ? precio - tot : 0;
       r["inst" + sfx] = inst; r["dir" + sfx] = dir; r["tot" + sfx] = tot;
       r[sfx ? "marK" : "mar"] = mar; r[sfx ? "marKP" : "marP"] = precio ? mar / precio : 0;
       r["pe" + sfx] = !precio ? null : precio - dir <= 0 ? "No cubre" : r.fij / 12 / (precio - dir);
