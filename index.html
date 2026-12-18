@@ -126,7 +126,7 @@ select.sel{border:1px solid var(--line);background:var(--surface);border-radius:
 .alu-pago td{background:color-mix(in srgb, var(--fg) 4%, transparent)}
 .alu-sum>div .sub{white-space:nowrap}
 .cin{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--axis);border-radius:4px;padding:3px 6px;width:96px;text-align:right}.cin:focus{outline:2px solid var(--brand);outline-offset:-1px}
-#cos-tbl tr.sec td{background:var(--grid);font-weight:600;font-family:var(--f-mono);font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;color:var(--fg2)}
+#cos-tbl tr.sec td,#dat-tbl tr.sec td{background:var(--grid);font-weight:600;font-family:var(--f-mono);font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;color:var(--fg2)}
 #cos-tbl tr.res td{font-weight:600}
 .alulink{cursor:pointer;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}.alulink:hover{text-decoration-color:var(--fg2)}
 table{border-collapse:collapse;width:100%;font-size:.84rem}
@@ -246,6 +246,7 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
     <button class="tab" role="tab" type="button" data-view="fin" aria-selected="true" aria-controls="main">Finanzas</button>
     <button class="tab" role="tab" type="button" data-view="alu" aria-selected="false" aria-controls="view-alu">Análisis Alumnos</button>
     <button class="tab" role="tab" type="button" data-view="cos" aria-selected="false" aria-controls="view-cos">Costos teóricos</button>
+    <button class="tab" role="tab" type="button" data-view="dat" aria-selected="false" aria-controls="view-dat">Datos</button>
   </nav>
   </div>
 
@@ -354,14 +355,23 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
 
   <div class="view" id="view-cos" role="tabpanel" hidden>
   <section class="panel" aria-labelledby="h-cos">
-    <div class="phead"><h2 id="h-cos">Costos teóricos por hora</h2>
-      <div class="alu-ctl"><label class="mfilter"><span class="flabel">Tipo de cambio (AR$ por US$)</span><input class="cin" type="number" step="any" min="0" id="cos-tc" style="width:110px"></label>
-        <span class="sub" id="cos-estado"></span><button class="btn" id="cos-exp" type="button">Exportar</button><label class="btn" style="cursor:pointer">Importar<input type="file" id="cos-imp" accept=".json,application/json" hidden></label></div>
-    </div>
-    <p class="sub" style="margin:0">Montos en US$. Las celdas con borde se cargan a mano y los cálculos se actualizan al instante. La tarifa y el % del instructor salen de la pestaña Tarifas de la planilla.</p>
+    <div class="phead"><h2 id="h-cos">Costos teóricos por hora</h2><span class="sub" id="cos-tcv"></span></div>
+    <p class="sub" style="margin:0">Montos en US$, calculados con lo cargado en la solapa «Datos». La tarifa y el % del instructor salen de la pestaña Tarifas de la planilla.</p>
     <div class="kpis" id="cos-kpis" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))"></div>
     <div class="tbl" id="cos-tbl"></div>
     <p class="sub" id="cos-note" style="margin:0"></p>
+  </section>
+  </div>
+
+  <div class="view" id="view-dat" role="tabpanel" hidden>
+  <section class="panel" aria-labelledby="h-dat">
+    <div class="phead"><h2 id="h-dat">Datos para costos</h2>
+      <div class="alu-ctl"><label class="mfilter"><span class="flabel">Tipo de cambio (AR$ por US$)</span><input class="cin" type="number" step="any" min="0" id="cos-tc" style="width:110px"></label>
+        <span class="sub" id="cos-estado"></span><button class="btn" id="cos-exp" type="button">Exportar</button><label class="btn" style="cursor:pointer">Importar<input type="file" id="cos-imp" accept=".json,application/json" hidden></label></div>
+    </div>
+    <p class="sub" style="margin:0">Montos en US$. Lo que cargues acá se guarda solo, se comparte entre dispositivos y lo usan «Costos teóricos» y la previsión de «Análisis Alumnos».</p>
+    <div class="tbl" id="dat-tbl"></div>
+    <p class="sub" id="dat-note" style="margin:0"></p>
   </section>
   </div>
 
@@ -875,7 +885,7 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
   }
   function cosDelServidor(srv){
     var loc = cosDatos();
-    if (srv && srv.av && (Number(srv.ts) || 0) > (Number(loc.ts) || 0)){ state.cos = srv; cosDatos(); cosGuardar(); cosEstado = "ok"; if (state.view === "cos") renderCostos(); renderSaldo(); }
+    if (srv && srv.av && (Number(srv.ts) || 0) > (Number(loc.ts) || 0)){ state.cos = srv; cosDatos(); cosGuardar(); cosEstado = "ok"; if (state.view === "cos" || state.view === "dat") renderCostos(); renderSaldo(); }
     else if (loc.ts && (!srv || (Number(srv.ts) || 0) < Number(loc.ts))) cosSubir();   // cargado sin conexión: se sube
     else { cosEstado = srv ? "ok" : ""; cosPintarEstado(); }
   }
@@ -930,17 +940,22 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
       if (!r.cargado || !r.tarU) return k(a[1], "—", r.cargado ? "Falta el tipo de cambio" : "Sin datos cargados");
       return k(a[1] + " · costo/h", "US$ " + cosFmt("tot", r.tot), "Margen " + cosFmt("marP", r.marP) + " · equilibrio " + (typeof r.pe === "number" ? cosFmt("pe", r.pe) + " h/mes" : r.pe || "—"), r.mar < 0 ? "down" : ""); }).join("");
     var foco = document.activeElement && document.activeElement.getAttribute && document.activeElement.getAttribute("data-cos");
-    $("cos-tbl").innerHTML = '<table><thead><tr><th>Concepto</th>' + COS_AV.map(function(a){ return '<th class="r">'+esc(a[1])+(R[a[0]].nombre ? '<br><span class="sub" style="text-transform:none;letter-spacing:0">'+esc(R[a[0]].nombre)+'</span>' : '')+'</th>'; }).join("") + '</tr></thead><tbody>' +
-      COS_FILAS.map(function(f){
+    var cab = '<table><thead><tr><th>Concepto</th>' + COS_AV.map(function(a){ return '<th class="r">'+esc(a[1])+(R[a[0]].nombre ? '<br><span class="sub" style="text-transform:none;letter-spacing:0">'+esc(R[a[0]].nombre)+'</span>' : '')+'</th>'; }).join("") + '</tr></thead><tbody>';
+    function tabla(entrada){
+      return cab + COS_FILAS.filter(function(f){ return f[2] === "s" || (f[2] === "i") === entrada; }).map(function(f){
         if (f[2] === "s") return '<tr class="sec"><td colspan="'+(COS_AV.length + 1)+'">'+esc(f[1])+'</td></tr>';
         return '<tr'+(f[2] === "r" ? ' class="res"' : '')+'><td>'+esc(f[1])+'</td>' + COS_AV.map(function(a){
           if (f[2] === "i"){ var v = C.av[a[0]][f[0]]; return '<td class="r"><input class="cin" type="number" step="any" min="0" data-cos="'+a[0]+'|'+f[0]+'" value="'+(v === undefined || v === "" ? "" : esc(v))+'"></td>'; }
-          var x = f[2] === "r" && !R[a[0]].cargado ? null : R[a[0]][f[0]], cls = (f[0] === "mar" || f[0] === "marP") && typeof x === "number" && x ? (x < 0 ? "down" : "up") : "";
+          var x = (f[2] === "r" || f[0] === "tarU" || f[0] === "inst") && !R[a[0]].cargado ? null : R[a[0]][f[0]], cls = (f[0] === "mar" || f[0] === "marP") && typeof x === "number" && x ? (x < 0 ? "down" : "up") : "";
           return '<td class="r num '+cls+'">'+cosFmt(f[0], x)+'</td>'; }).join("") + '</tr>';
       }).join("") + '</tbody></table>';
+    }
+    $("dat-tbl").innerHTML = tabla(true).replace(/<tr class="sec"><td colspan="\d+">Resultado<\/td><\/tr>/, "");
+    $("cos-tbl").innerHTML = tabla(false);
+    $("cos-tcv").textContent = C.tc ? "Tipo de cambio: $ " + fmtInt(C.tc) + " por US$" : "Falta cargar el tipo de cambio en «Datos»";
     if (foco){ var el = document.querySelector('[data-cos="'+foco+'"]'); if (el){ el.focus(); try { var l = el.value.length; el.setSelectionRange(l, l); } catch(e) {} } }
-    $("cos-note").innerHTML = 'Reservas: costo de cada evento dividido por su intervalo en horas, devengado en cada hora volada aunque el gasto llegue después. Fijos por hora: dependen de las horas esperadas por año. Punto de equilibrio: horas por mes con las que la tarifa, menos el costo directo, cubre los fijos. El honorario del instructor se toma en todas las horas; en vuelos sin instructor el margen es mayor.' +
-      (C.ts ? ' Última edición: ' + new Date(C.ts).toLocaleString("es-AR", {dateStyle: "short", timeStyle: "short"}) + '.' : '') + ' Se guardan en el Apps Script (compartidos entre dispositivos, sin pestaña en la planilla). «Exportar» baja una copia de respaldo.';
+    $("cos-note").innerHTML = 'Reservas: costo de cada evento dividido por su intervalo en horas, devengado en cada hora volada aunque el gasto llegue después. Fijos por hora: dependen de las horas esperadas por año. Punto de equilibrio: horas por mes con las que la tarifa, menos el costo directo, cubre los fijos. El honorario del instructor se toma en todas las horas; en vuelos sin instructor el margen es mayor.';
+    $("dat-note").innerHTML = (C.ts ? 'Última edición: ' + new Date(C.ts).toLocaleString("es-AR", {dateStyle: "short", timeStyle: "short"}) + ' · ' : '') + 'Se recalcula al salir de cada celda o con Enter. Se guarda en el Apps Script, sin pestaña en la planilla. «Exportar» baja una copia de respaldo.';
     cosPintarEstado();
   }
   document.addEventListener("input", function(e){
@@ -964,7 +979,7 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
     var f = e.target.files && e.target.files[0]; if (!f) return;
     f.text().then(function(t){ var d = JSON.parse(t); if (!d || !d.av) throw new Error("archivo inválido");
       state.cos = d; cosDatos(); state.cos.ts = Date.now(); cosGuardar(); renderCostos(); cosSubir(); renderSaldo(); })
-      .catch(function(err){ $("cos-note").textContent = "No se pudo importar: " + (err.message || err); });
+      .catch(function(err){ $("dat-note").textContent = "No se pudo importar: " + (err.message || err); });
     e.target.value = "";
   });
 
@@ -1156,7 +1171,7 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
         state.vu = { vuelos: j.data.vuelos, sim: j.data.sim || [], tar: j.data.tar || null, ini: j.data.ini || [], ts: j.data.ts };
         state.vuErr = null;
         try { localStorage.setItem(VU_STORE, JSON.stringify(state.vu)); } catch(e) {}
-        state.aluIdx = null; if (state.movs){ renderAlumno(); renderSaldo(); } if (state.view === "cos") renderCostos();
+        state.aluIdx = null; if (state.movs){ renderAlumno(); renderSaldo(); } if (state.view === "cos" || state.view === "dat") renderCostos();
       })
       .catch(function(e){ state.vuErr = String(e.message || e); if (state.movs) renderAlumno(); });
   }
@@ -1420,13 +1435,14 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
   });
   document.addEventListener("keydown", function(e){ var pk = e.target.closest && e.target.closest(".hrow.pick, .alulink"); if (pk && (e.key === "Enter" || e.key === " ")){ e.preventDefault(); pk.click(); } });
   function setView(v, push){
-    state.view = v === "alu" || v === "cos" ? v : "fin";
+    state.view = v === "alu" || v === "cos" || v === "dat" ? v : "fin";
     $("main").hidden = state.view !== "fin";
     $("view-alu").hidden = state.view !== "alu";
     $("view-cos").hidden = state.view !== "cos";
-    if (state.view === "cos") renderCostos();
+    $("view-dat").hidden = state.view !== "dat";
+    if (state.view === "cos" || state.view === "dat") renderCostos();
     document.querySelectorAll("[data-view]").forEach(function(b){ b.setAttribute("aria-selected", String(b.getAttribute("data-view") === state.view)); });
-    if (push){ try { history.replaceState(null, "", state.view === "alu" ? "#alumnos" : state.view === "cos" ? "#costos" : location.pathname + location.search); } catch(x) {} }
+    if (push){ try { history.replaceState(null, "", state.view === "alu" ? "#alumnos" : state.view === "cos" ? "#costos" : state.view === "dat" ? "#datos" : location.pathname + location.search); } catch(x) {} }
     if (state.view === "fin") render();
   }
   function onCustom(){ state.from = $("f-from").value; state.to = $("f-to").value; savePrefs(); render(); }
@@ -1448,10 +1464,10 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
     try { return localStorage.getItem(KEYS) || ""; } catch(e) { return ""; }
   }
   var KEY = getKey();
-  state.view = /alumnos/i.test(location.hash) ? "alu" : /costos/i.test(location.hash) ? "cos" : "fin";
+  state.view = /alumnos/i.test(location.hash) ? "alu" : /costos/i.test(location.hash) ? "cos" : /datos/i.test(location.hash) ? "dat" : "fin";
   window.addEventListener("hashchange", function(){ if (/alumnos/i.test(location.hash)) setView("alu"); });
   function askKey(msg){
-    $("main").hidden = true; $("view-alu").hidden = true; $("view-cos").hidden = true; $("tabs").hidden = true; $("keybox").hidden = false;
+    $("main").hidden = true; $("view-alu").hidden = true; $("view-cos").hidden = true; $("view-dat").hidden = true; $("tabs").hidden = true; $("keybox").hidden = false;
     setStatus("warn", msg || "Falta la clave de acceso");
     $("keyin").focus();
   }
