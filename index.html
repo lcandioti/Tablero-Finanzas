@@ -366,7 +366,7 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
   <div class="view" id="view-cos" role="tabpanel" hidden>
   <section class="panel" aria-labelledby="h-cos">
     <div class="phead"><h2 id="h-cos">Costos teóricos por hora</h2><span class="sub" id="cos-tcv"></span></div>
-    <p class="sub" style="margin:0">Montos en US$, calculados con lo cargado en la solapa «Datos» y el dólar MEP del último día publicado. La tarifa y el % del instructor salen de la pestaña Tarifas de la planilla.</p>
+    <p class="sub" style="margin:0">Montos en US$, calculados con lo cargado en la solapa «Datos» y el dólar MEP del último día publicado. El precio de la hora sale de «Datos» (si falta el unitario, se usa la tarifa de la pestaña Tarifas); el % del instructor, de Tarifas.</p>
     <div class="kpis" id="cos-kpis" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))"></div>
     <div class="tbl cos-scroll" id="cos-tbl"></div>
     <p class="sub" id="cos-note" style="margin:0"></p>
@@ -862,6 +862,9 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
   var COS_AV = [["IQB", "IQB"], ["FPJ", "FPJ"], ["S091", "S091"], ["RYM", "RYM"], ["SIM", "Simulador"]];
   // [clave, etiqueta, tipo]  tipo: i = dato a cargar, s = sección, otro = cálculo
   var COS_FILAS = [
+    ["", "Precio de venta", "s"],
+    ["precU", "Precio de la hora unitaria (AR$)", "i"], ["precP", "Precio de la hora en pack (AR$)", "i"],
+    ["tarU", "Hora unitaria (US$)", "c"], ["tarPU", "Hora en pack (US$)", "c"],
     ["", "Variables por hora", "s"],
     ["cons", "Consumo de combustible (L/h)", "i"], ["combA", "Precio del combustible (AR$/L)", "i"],
     ["aceC", "Consumo de aceite (L/h)", "i"], ["aceA", "Precio del aceite (AR$/L)", "i"], ["otv", "Otros variables (US$/h)", "i"],
@@ -880,10 +883,15 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
     ["", "Fijos", "s"],
     ["segA", "Seguro (AR$/mes)", "i"], ["hangA", "Hangaraje (AR$/mes)", "i"], ["anual", "Inspección anual y papeles (US$/año)", "i"], ["ofij", "Otros fijos (US$/año)", "i"],
     ["fij", "Fijos anuales (US$)", "c"], ["hanio", "Horas esperadas por año", "i"], ["fijh", "Fijos por hora (US$/h)", "c"],
-    ["", "Resultado", "s"],
-    ["tar", "Tarifa por hora (AR$)", "c"], ["pct", "% instructor", "c"], ["tarU", "Tarifa por hora (US$)", "c"], ["inst", "Honorario instructor (US$/h)", "c"],
-    ["dir", "Costo directo por hora (US$/h)", "r"], ["tot", "Costo total por hora (US$/h)", "r"], ["mar", "Margen por hora (US$)", "r"], ["marP", "Margen sobre la tarifa", "r"], ["pe", "Punto de equilibrio (h/mes)", "r"]
+    ["", "Resultado · hora unitaria", "s"],
+    ["pct", "% instructor", "c"], ["opr", "Costo operativo (variables + reservas, US$/h)", "c"],
+    ["inst", "Honorario instructor (US$/h)", "c"], ["tot", "Costo total por hora (US$/h)", "r"],
+    ["mar", "Margen por hora (US$)", "r"], ["marP", "Margen sobre el precio", "r"], ["pe", "Punto de equilibrio (h/mes)", "r"],
+    ["", "Resultado · hora en pack", "s"],
+    ["instP", "Honorario instructor (US$/h)", "c"], ["totP", "Costo total por hora (US$/h)", "r"],
+    ["marK", "Margen por hora (US$)", "r"], ["marKP", "Margen sobre el precio", "r"], ["peP", "Punto de equilibrio (h/mes)", "r"]
   ];
+  var COS_FMT = { marP: "pct1", marKP: "pct1", pct: "pct0", pe: "pe", peP: "pe", fij: "usd0" };
   var COS_ETQ = {}; COS_FILAS.forEach(function(f){ if (f[0]) COS_ETQ[f[0]] = f[1]; });
   // Datos de versiones anteriores de la solapa (siguen en el historial, ya no se usan)
   [["comb", "Precio del combustible (US$/L)"], ["acei", "Aceite y otros variables (US$/h)"], ["seg", "Seguro (US$/año)"], ["hang", "Hangar (US$/año)"], ["insp", "Inspección periódica (US$)"], ["insh", "Intervalo de inspección (h)"]]
@@ -944,25 +952,29 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
     r.res = r.rMot + r.rHel + r.rI25 + r.rI50 + r.rI100 + r.rBuj + r.rCab + r.rEsc + r.rOtr;
     r.fij = ars((n("segA") + n("hangA")) * 12) + n("anual") + n("ofij");
     r.fijh = n("hanio") ? r.fij / n("hanio") : 0;
-    r.tar = tf ? tf.tar : 0; r.pct = tf ? tf.pct : 0; r.nombre = tf ? tf.nombre : "";
-    r.tarU = tc ? r.tar / tc : 0;
-    r.inst = r.tarU * r.pct;
-    r.dir = r.var + r.res + r.inst;
-    r.tot = r.dir + r.fijh;
-    r.mar = r.tarU ? r.tarU - r.tot : 0;
-    r.marP = r.tarU ? r.mar / r.tarU : 0;
-    r.pe = !r.tarU ? null : r.tarU - r.dir <= 0 ? "No cubre" : r.fij / 12 / (r.tarU - r.dir);
+    // Precio de la hora: el cargado en «Datos»; si no hay, la tarifa de la pestaña Tarifas
+    r.pct = tf ? tf.pct : 0; r.nombre = tf ? tf.nombre : "";
+    r.tar = n("precU") || (tf ? tf.tar : 0); r.tarP = n("precP");
+    r.tarU = ars(r.tar); r.tarPU = ars(r.tarP);
+    r.opr = r.var + r.res;
+    function res(precio, sfx){
+      var inst = precio * r.pct, dir = r.opr + inst, tot = dir + r.fijh, mar = precio ? precio - tot : 0;
+      r["inst" + sfx] = inst; r["dir" + sfx] = dir; r["tot" + sfx] = tot;
+      r[sfx ? "marK" : "mar"] = mar; r[sfx ? "marKP" : "marP"] = precio ? mar / precio : 0;
+      r["pe" + sfx] = !precio ? null : precio - dir <= 0 ? "No cubre" : r.fij / 12 / (precio - dir);
+    }
+    res(r.tarU, ""); if (r.tarPU) res(r.tarPU, "P"); else ["instP", "dirP", "totP", "marK", "marKP", "peP"].forEach(function(k){ r[k] = null; });
     r.cargado = COS_FILAS.some(function(f){ return f[2] === "i" && Number(d[f[0]]); });
     return r;
   }
   function cosFmt(k, v){
     if (v === null || v === undefined || v === "") return "—";
     if (typeof v === "string") return v;
-    if (k === "tar") return "$ " + fmtInt(v);
-    if (k === "pct") return Math.round(v * 100) + "%";
-    if (k === "marP") return (v * 100).toLocaleString("es-AR", {minimumFractionDigits:1, maximumFractionDigits:1}) + "%";
-    if (k === "fij") return "US$ " + fmtInt(v);
-    if (k === "pe") return v.toLocaleString("es-AR", {minimumFractionDigits:1, maximumFractionDigits:1});
+    var t = COS_FMT[k];
+    if (t === "pct0") return Math.round(v * 100) + "%";
+    if (t === "pct1") return (v * 100).toLocaleString("es-AR", {minimumFractionDigits:1, maximumFractionDigits:1}) + "%";
+    if (t === "usd0") return "US$ " + fmtInt(v);
+    if (t === "pe") return v.toLocaleString("es-AR", {minimumFractionDigits:1, maximumFractionDigits:1});
     return v.toLocaleString("es-AR", {minimumFractionDigits:2, maximumFractionDigits:2});
   }
   function renderCostos(){
@@ -972,7 +984,7 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
     function k(t, v, d, cls){ return '<div class="kpi"><span class="k">'+esc(t)+'</span><span class="v num'+(cls?' '+cls:'')+'">'+v+'</span><span class="d">'+d+'</span></div>'; }
     $("cos-kpis").innerHTML = COS_AV.map(function(a){ var r = R[a[0]];
       if (!r.cargado || !r.tarU) return k(a[1], "—", r.cargado ? "Esperando el dólar MEP" : "Sin datos cargados");
-      return k(a[1] + " · costo/h", "US$ " + cosFmt("tot", r.tot), "Margen " + cosFmt("marP", r.marP) + " · equilibrio " + (typeof r.pe === "number" ? cosFmt("pe", r.pe) + " h/mes" : r.pe || "—"), r.mar < 0 ? "down" : ""); }).join("");
+      return k(a[1] + " · costo/h", "US$ " + fmtInt(r.tot), "Margen unitaria " + cosFmt("marP", r.marP) + (r.tarPU ? " · pack " + cosFmt("marKP", r.marKP) : "") + "<br>Equilibrio " + (typeof r.pe === "number" ? cosFmt("pe", r.pe) + " h/mes" : r.pe || "—"), r.mar < 0 ? "down" : ""); }).join("");
     var foco = document.activeElement && document.activeElement.getAttribute && document.activeElement.getAttribute("data-cos");
     var cab = '<table><thead><tr><th>Concepto</th>' + COS_AV.map(function(a){ return '<th class="r">'+esc(a[1])+(R[a[0]].nombre ? '<span class="sub">'+esc(R[a[0]].nombre)+'</span>' : '')+'</th>'; }).join("") + '</tr></thead><tbody>';
     function tabla(entrada){
@@ -980,16 +992,16 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
         if (f[2] === "s") return '<tr class="sec"><td colspan="'+(COS_AV.length + 1)+'">'+esc(f[1])+'</td></tr>';
         return '<tr'+(f[2] === "r" ? ' class="res"' : f[2] === "d" ? ' class="det"' : '')+'><td>'+esc(f[1])+'</td>' + COS_AV.map(function(a){
           if (f[2] === "i"){ var v = C.av[a[0]][f[0]]; return '<td class="r"><input class="cin" type="number" step="any" min="0" data-cos="'+a[0]+'|'+f[0]+'" value="'+(v === undefined || v === "" ? "" : esc(v))+'"></td>'; }
-          var x = (f[2] === "r" || f[0] === "tarU" || f[0] === "inst") && !R[a[0]].cargado ? null : R[a[0]][f[0]], cls = (f[0] === "mar" || f[0] === "marP") && typeof x === "number" && x ? (x < 0 ? "down" : "up") : "";
+          var x = (f[2] === "r" || /^(tarU|tarPU|inst|instP|opr)$/.test(f[0])) && !R[a[0]].cargado ? null : R[a[0]][f[0]], cls = /^mar/.test(f[0]) && typeof x === "number" && x ? (x < 0 ? "down" : "up") : "";
           return '<td class="r num '+cls+'">'+cosFmt(f[0], x)+'</td>'; }).join("") + '</tr>';
       }).join("") + '</tbody></table>';
     }
-    $("dat-tbl").innerHTML = tabla(true).replace(/<tr class="sec"><td colspan="\d+">Resultado<\/td><\/tr>/, "");
+    $("dat-tbl").innerHTML = tabla(true).replace(/<tr class="sec"><td colspan="\d+">Resultado[^<]*<\/td><\/tr>/g, "");
     $("cos-tbl").innerHTML = tabla(false);
     ["dat-tbl", "cos-tbl"].forEach(function(id){ var el = $(id), th = el.querySelector("thead"); if (th && th.offsetHeight) el.style.setProperty("--thh", th.offsetHeight + "px"); });
     $("cos-tcv").textContent = mepTx; $("dat-mep").textContent = mepTx;
     if (foco){ var el = document.querySelector('[data-cos="'+foco+'"]'); if (el){ el.focus(); try { var l = el.value.length; el.setSelectionRange(l, l); } catch(e) {} } }
-    $("cos-note").innerHTML = 'Reservas: costo de cada evento dividido por su intervalo en horas, devengado en cada hora volada aunque el gasto llegue después. Fijos por hora: dependen de las horas esperadas por año. Punto de equilibrio: horas por mes con las que la tarifa, menos el costo directo, cubre los fijos. El honorario del instructor se toma en todas las horas; en vuelos sin instructor el margen es mayor.';
+    $("cos-note").innerHTML = 'Reservas: costo de cada evento dividido por su intervalo en horas, devengado en cada hora volada aunque el gasto llegue después. Fijos por hora: dependen de las horas esperadas por año. Punto de equilibrio: horas por mes con las que el precio, menos el costo operativo y el honorario del instructor, cubre los fijos. El honorario del instructor se toma en todas las horas; en vuelos sin instructor el margen es mayor.';
     $("dat-note").innerHTML = 'Cada cambio queda registrado con su fecha: «Descargar historial» baja un Excel con todos los cambios y la serie diaria de cada dato y de los costos por hora. ' + (C.ts ? 'Última edición: ' + new Date(C.ts).toLocaleString("es-AR", {dateStyle: "short", timeStyle: "short"}) + ' · ' : '') + 'Se recalcula al salir de cada celda o con Enter. Se guarda en el Apps Script, sin pestaña en la planilla. «Exportar» baja una copia de respaldo.';
     cosPintarEstado();
   }
