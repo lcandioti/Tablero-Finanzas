@@ -876,6 +876,9 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
     ["dir", "Costo directo por hora (US$/h)", "r"], ["tot", "Costo total por hora (US$/h)", "r"], ["mar", "Margen por hora (US$)", "r"], ["marP", "Margen sobre la tarifa", "r"], ["pe", "Punto de equilibrio (h/mes)", "r"]
   ];
   var COS_ETQ = {}; COS_FILAS.forEach(function(f){ if (f[0]) COS_ETQ[f[0]] = f[1]; });
+  // Datos de versiones anteriores de la solapa (siguen en el historial, ya no se usan)
+  [["comb", "Precio del combustible (US$/L)"], ["acei", "Aceite y otros variables (US$/h)"], ["seg", "Seguro (US$/año)"], ["hang", "Hangar (US$/año)"], ["insp", "Inspección periódica (US$)"], ["insh", "Intervalo de inspección (h)"]]
+    .forEach(function(x){ COS_ETQ[x[0]] = x[1] + " · versión anterior"; });
   // Dólar MEP (bolsa) del último día publicado; para la serie, el del día
   function mepSerie(){ var a = state.rates.bolsa; if (!a) loadRates("bolsa"); return a || null; }
   function mepUlt(){ var a = mepSerie(); return a && a.length ? a[a.length - 1] : null; }
@@ -940,7 +943,7 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
     r.mar = r.tarU ? r.tarU - r.tot : 0;
     r.marP = r.tarU ? r.mar / r.tarU : 0;
     r.pe = !r.tarU ? null : r.tarU - r.dir <= 0 ? "No cubre" : r.fij / 12 / (r.tarU - r.dir);
-    r.cargado = Object.keys(d).some(function(k){ return COS_ETQ[k] && Number(d[k]); });
+    r.cargado = COS_FILAS.some(function(f){ return f[2] === "i" && Number(d[f[0]]); });
     return r;
   }
   function cosFmt(k, v){
