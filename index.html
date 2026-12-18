@@ -726,8 +726,27 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
   // fila: [alumno, C150 pagadas, C150 voladas, C150 saldo, S091 pagadas, S091 voladas, S091 saldo, último pago, último vuelo, previsión USD, observaciones]
   function fmtHs(v){ v = Number(v) || 0; if (!v) return '—'; return (v > 0 ? '+' : '−') + Math.abs(v).toLocaleString("es-AR",{minimumFractionDigits:1, maximumFractionDigits:1}); }
   function usd(v){ return "US$ " + fmtInt(v); }
+  // Con los vuelos ya cargados, la tabla se arma acá desde las mismas cuentas de «Pagos y vuelos por alumno»:
+  // así entran todos los proyectos (C150, S091, RYM, Simulador). Sin vuelos, se usa la pestaña «Saldo horas».
+  function saldoCuentas(){
+    if (!state.vu || !(state.movsAll || state.movs)) return null;
+    var s = state.saldo || {}, ix = state.aluIdx || aluIndex(), A = ix.A, gs = {};
+    var obs = {}; (s.rows || []).forEach(function(r){ var k = ix.key(r[0]); if (k && r[10]) obs[k] = r[10]; });
+    var costo = {}; costo[grupoDe()("IQB")] = Number(s.c150) || 0; costo[grupoDe()("S091")] = Number(s.s091) || 0;
+    var rows = Object.keys(A).map(function(k){
+      var a = A[k], S = {}, up = null, uv = null, prev = 0;
+      Object.keys(a.S || {}).forEach(function(g){ var v = Math.round(a.S[g] * 100) / 100; if (v){ S[g] = v; gs[g] = 1; if (v > 0) prev += v * (costo[g] || 0); } });
+      (a.L || []).forEach(function(e){ if (e.tipo === "Pago" && (!up || e.date > up)) up = e.date; if (e.tipo === "Vuelo" && (!uv || e.date > uv)) uv = e.date; });
+      return { n: a.nombre, S: S, G: a.G || {}, up: up, uv: uv, prev: prev, obs: obs[k] || "" };
+    }).filter(function(r){ return Object.keys(r.S).length; });
+    rows.sort(function(x, y){ return y.prev - x.prev || x.n.localeCompare(y.n, "es"); });
+    var gr = grupoDe(); ["IQB", "S091", "RYM", "SIM"].forEach(function(m){ var g = gr(m); if (g && g !== m) gs[g] = 1; });   // columnas fijas, aunque estén en cero
+    return { rows: rows, cols: ordenGrupos(Object.keys(gs)), costo: costo, s: s };
+  }
   function renderSaldo(){
     var s = state.saldo, panel = $("saldo-panel");
+    var cc = saldoCuentas();
+    if (cc){ renderSaldoCuentas(cc); return; }
     if (!s || !s.rows){ panel.hidden = true; return; }
     panel.hidden = false;
     var rows = s.rows, hC = 0, hS = 0, nPos = 0, hNeg = 0, nNeg = 0;
@@ -742,7 +761,7 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
       k("Previsión", usd(s.total), "Horas a favor × US$ "+fmtInt(s.c150)+"/h C150 · US$ "+fmtInt(s.s091)+"/h S091") +
       k("A favor en C150", fmtInt(hC) + '<small>h</small>', "IQB + FPJ") +
       k("A favor en S091", fmtInt(hS) + '<small>h</small>', fmtInt(nPos) + " alumnos con saldo a favor") +
-      k("Voló más de lo pagado", fmtInt(-hNeg) + '<small>h</small>', fmtInt(nNeg) + " personas (incluye instructores y pagos anteriores al " + esc(s.desde) + ")");
+      k("Voló más de lo pagado", fmtInt(-hNeg) + '<small>h</small>', fmtInt(nNeg) + (nNeg === 1 ? " persona" : " personas") + " (incluye instructores y pagos anteriores al " + esc(s.desde) + ")");
     var ver = state.saldoVer, list = rows.filter(function(r){
       var c = Number(r[3]) || 0, x = Number(r[6]) || 0;
       return ver === "all" ? (c || x) : ver === "pos" ? (c > 0 || x > 0) : (c < 0 || x < 0);
@@ -755,6 +774,43 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
         return '<tr><td><span class="alulink" role="button" tabindex="0" data-alu="'+esc(r[0])+'" title="Ver sus pagos y vuelos">'+esc(r[0])+'</span></td><td class="r '+(c>0?'up':c<0?'down':'')+'" title="Pagó '+esc(r[1])+' h · voló '+esc(r[2])+' h">'+fmtHs(c)+'</td><td class="r '+(x>0?'up':x<0?'down':'')+'" title="Pagó '+esc(r[4])+' h · voló '+esc(r[5])+' h">'+fmtHs(x)+'</td><td class="r"><b>'+(r[9] ? usd(r[9]) : '—')+'</b></td><td class="num">'+esc(r[7] || '—')+'</td><td class="num">'+esc(r[8] || '—')+'</td><td class="wrapc sub">'+esc(r[10] || '')+'</td></tr>';
       }).join("") + '</tbody></table>' + (total > 25 ? '<p style="margin:8px 0 0"><button class="link" type="button" id="saldo-more">'+(state.saldoAll ? 'Ver solo los primeros 25' : 'Ver todos ('+total+')')+'</button></p>' : '') : '<p class="sub">Nadie en esta categoría.</p>';
     $("saldo-note").innerHTML = 'Calculado al día de hoy. Saldo = horas pagadas (Ingresos) − horas voladas (Vuelo) desde el '+esc(s.desde)+'. El detalle completo está en la pestaña «Saldo horas» de la planilla, donde también se cambian los costos por hora.';
+  }
+
+  function renderSaldoCuentas(cc){
+    var panel = $("saldo-panel"), s = cc.s, rows = cc.rows, cols = cc.cols;
+    panel.hidden = false;
+    var pos = {}, nPos = 0, hNeg = 0, nNeg = 0, prevT = 0;
+    rows.forEach(function(r){
+      var p = false, n = false;
+      cols.forEach(function(g){ var v = r.S[g] || 0; if (v > 0){ pos[g] = (pos[g] || 0) + v; p = true; } if (v < 0){ hNeg += v; n = true; } });
+      if (p) nPos++; if (n) nNeg++; prevT += r.prev;
+    });
+    function k(t, v, d, cls){ return '<div class="kpi"><span class="k">'+esc(t)+'</span><span class="v num'+(cls?' '+cls:'')+'">'+v+'</span><span class="d">'+d+'</span></div>'; }
+    function hk(v){ return v >= 10 ? fmtInt(v) : h1(v); }
+    var sinCosto = cols.filter(function(g){ return !cc.costo[g]; }).map(corto);
+    var kp = $("saldo-kpis");
+    kp.style.gridTemplateColumns = "repeat(auto-fit,minmax(150px,1fr))";
+    kp.innerHTML =
+      k("Previsión", usd(prevT), "Horas a favor × costo/h: " + cols.filter(function(g){ return cc.costo[g]; }).map(function(g){ return "US$ " + fmtInt(cc.costo[g]) + " " + corto(g); }).join(" · ") + (sinCosto.length ? " (" + sinCosto.join(" y ") + " sin costo/h)" : "")) +
+      cols.map(function(g){ return k("A favor en " + corto(g), hk(pos[g] || 0) + '<small>h</small>', corto(g) === "C150" ? "IQB + FPJ" : corto(g) === "Simulador" ? "Horas de simulador" : "Horas pagas sin volar"); }).join("") +
+      k("Voló más de lo pagado", hk(-hNeg) + '<small>h</small>', fmtInt(nNeg) + (nNeg === 1 ? " persona" : " personas") + " (incluye instructores y pagos anteriores al " + esc(s.desde || fecha4(aluDesde())) + ")") +
+      '';
+    var ver = state.saldoVer, list = rows.filter(function(r){
+      var vs = cols.map(function(g){ return r.S[g] || 0; });
+      return ver === "all" ? true : ver === "pos" ? vs.some(function(v){ return v > 0; }) : vs.some(function(v){ return v < 0; });
+    });
+    if (ver === "neg") list.sort(function(a, b){
+      function neg(r){ return cols.reduce(function(t, g){ return t + Math.min(0, r.S[g] || 0); }, 0); }
+      return neg(a) - neg(b); });
+    var total = list.length, show = state.saldoAll ? list : list.slice(0, 25);
+    $("saldo-tbl").innerHTML = total ? '<table><thead><tr><th>Alumno / piloto</th>' + cols.map(function(g){ return '<th class="r">Saldo '+esc(corto(g))+'</th>'; }).join("") + '<th class="r">Previsión</th><th>Último pago</th><th>Último vuelo</th><th>Observaciones</th></tr></thead><tbody>' +
+      show.map(function(r){
+        return '<tr><td><span class="alulink" role="button" tabindex="0" data-alu="'+esc(r.n)+'" title="Ver sus pagos y vuelos">'+esc(r.n)+'</span></td>' +
+          cols.map(function(g){ var v = r.S[g] || 0, G = r.G[g] || { pag: 0, vol: 0, ini: 0 };
+            return '<td class="r '+(v>0?'up':v<0?'down':'')+'" title="'+(G.ini ? 'Inicial '+fmtHs(G.ini)+' h · ' : '')+'Pagó '+h1(G.pag)+' h · '+(corto(g) === "Simulador" ? 'usó ' : 'voló ')+h1(G.vol)+' h">'+fmtHs(v)+'</td>'; }).join("") +
+          '<td class="r"><b>'+(r.prev ? usd(r.prev) : '—')+'</b></td><td class="num">'+(r.up ? fecha4(r.up) : '—')+'</td><td class="num">'+(r.uv ? fecha4(r.uv) : '—')+'</td><td class="wrapc sub">'+esc(r.obs)+'</td></tr>';
+      }).join("") + '</tbody></table>' + (total > 25 ? '<p style="margin:8px 0 0"><button class="link" type="button" id="saldo-more">'+(state.saldoAll ? 'Ver solo los primeros 25' : 'Ver todos ('+total+')')+'</button></p>' : '') : '<p class="sub">Nadie en esta categoría.</p>';
+    $("saldo-note").innerHTML = 'Calculado al día de hoy, por proyecto: saldo inicial (pestaña «Saldo inicial alumnos») + horas pagadas (Ingresos) − horas voladas (Vuelo y Simulador) desde el '+esc(s.desde || fecha4(aluDesde()))+'. Son las mismas cuentas de «Pagos y vuelos por alumno». Los costos por hora de C150 y S091 se cambian en la pestaña «Saldo horas» de la planilla.';
   }
 
   function render(){
@@ -934,7 +990,7 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
         state.vu = { vuelos: j.data.vuelos, sim: j.data.sim || [], tar: j.data.tar || null, ini: j.data.ini || [], ts: j.data.ts };
         state.vuErr = null;
         try { localStorage.setItem(VU_STORE, JSON.stringify(state.vu)); } catch(e) {}
-        state.aluIdx = null; if (state.movs) renderAlumno();
+        state.aluIdx = null; if (state.movs){ renderAlumno(); renderSaldo(); }
       })
       .catch(function(e){ state.vuErr = String(e.message || e); if (state.movs) renderAlumno(); });
   }
