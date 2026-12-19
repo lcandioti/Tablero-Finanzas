@@ -457,7 +457,8 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
     var v = parseFloat(t);
     return isNaN(v) ? null : Math.abs(v);
   }
-  function parseHours(s){ var m = String(s || "").match(/\d+(?:[.,]\d+)?/); return m ? parseFloat(m[0].replace(",", ".")) : 0; }
+  function parseHours(s){ if (/lts|litro/i.test(String(s || ""))) return 0;   // venta de combustible (litros), no son horas
+    var m = String(s || "").match(/\d+(?:[.,]\d+)?/); return m ? parseFloat(m[0].replace(",", ".")) : 0; }
   function normAc(s){ var a = clean(s); if (!a) return "Sin avión"; return /^sim/i.test(a) ? "Simulador" : a.toUpperCase(); }
   function normCur(s){ return /us|u\$s|dol/i.test(s) ? "USD" : "ARS"; }
 
