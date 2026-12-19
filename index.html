@@ -596,8 +596,9 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
     return ks;
   }
   function niceStep(x){ if (x <= 0) return 1; var p = Math.pow(10, Math.floor(Math.log10(x))), f = x/p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p; }
-  // Caja al 31/12/2025 por avión, en USD (la informó Lucas). Solo se suma en «Todo en USD».
-  var CAJA_INI = { S091: 18000, C150: 5000 };
+  // Caja inicial por avión al 01/03/2026, en USD (la informó Lucas). Solo se suma en «Todo en USD».
+  // Enero y febrero se siguen mostrando, pero no suman a la caja (ya están dentro de la caja inicial).
+  var CAJA_INI = { S091: 18000, C150: 5000 }, CAJA_FECHA = new Date(2026, 2, 1), CAJA_TXT = "01/03/2026";
   function cajaIniPartes(){
     if (state.cur !== "UNI") return [];
     var sel = acSel(), out = [];
@@ -615,10 +616,16 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
     if (!ks.length || !list.length){ $("chart").innerHTML = '<p class="sub">No hay movimientos con estos filtros.</p>'; $("month-table").innerHTML = ""; $("caja").innerHTML = ""; return; }
     // Todo lo anterior al período (con los mismos filtros de avión) entra en el saldo de arranque
     var all = filtered(true), start = new Date(Math.floor(ks[0]/100), ks[0]%100, 1), prev = 0, ini = cajaIni();
-    var finMes = new Date(Math.floor(ks[ks.length-1]/100), ks[ks.length-1]%100 + 1, 1);
-    all.forEach(function(x){ if (x.m.date < start) prev += x.m.kind === "ing" ? x.v : -x.v; });
-    var open = ini + prev, run = open, steps = ks.map(function(k){ var r = data[k].ing - data[k].egr, a = run; run += r; return { k: k, r: r, a: a, b: run }; });
+    var finMes = new Date(Math.floor(ks[ks.length-1]/100), ks[ks.length-1]%100 + 1, 1), cajaK = monthKey(CAJA_FECHA);
+    all.forEach(function(x){ if (x.m.date >= CAJA_FECHA && x.m.date < start) prev += x.m.kind === "ing" ? x.v : -x.v; });
+    var open = ini + prev, run = open, steps = ks.map(function(k){
+      var r = data[k].ing - data[k].egr;
+      if (k < cajaK) return { k: k, r: r, a: 0, b: r, pre: true };   // antes de la caja inicial: se muestra, no suma
+      var a = run; run += r; return { k: k, r: r, a: a, b: run };
+    });
     var close = run, primera = all.length ? all[0].m.date : start;
+    var p = steps.filter(function(st){ return st.pre; }).length;   // la barra de caja inicial va después de esos meses
+    var pos = function(j){ return j < p ? j : j + 1; };
     var lv = [0, open, close].concat(steps.map(function(s){ return s.b; }));
     var hi = Math.max.apply(null, lv), lo = Math.min.apply(null, lv);
     var step = niceStep((hi - lo)/5 || 1), top = Math.ceil(hi/step)*step, bot = Math.floor(lo/step)*step; if (top === bot) top = bot + step;
@@ -638,24 +645,25 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
     function conn(i, v){ var x1 = m.l + bw*i + (bw + barW)/2, x2 = m.l + bw*(i+1) + (bw - barW)/2; return '<line x1="'+x1+'" x2="'+x2+'" y1="'+y(v)+'" y2="'+y(v)+'" stroke="var(--muted)" stroke-width="1" stroke-dasharray="2 2"/>'; }
     var every = Math.ceil(n / Math.max(1, Math.floor(iw/52))), hits = '';
     // Selección de mes (banda de fondo)
-    steps.forEach(function(st, j){ if (state.selMes === st.k) s += '<rect x="'+(m.l+bw*(j+1)+2)+'" y="'+m.t+'" width="'+(bw-4)+'" height="'+ih+'" rx="4" fill="var(--fg)" opacity=".07"/>'; });
-    s += rect(0, 0, open, "var(--wf-tot)") + lbl(0, open, y(Math.max(0, open)) - 6, true) + conn(0, open);
-    s += '<text x="'+(m.l + bw/2)+'" y="'+(H-m.b+16)+'" text-anchor="middle" font-size="11" fill="var(--muted)" font-family="var(--f-mono)">Inicio</text>';
+    steps.forEach(function(st, j){ if (state.selMes === st.k) s += '<rect x="'+(m.l+bw*pos(j)+2)+'" y="'+m.t+'" width="'+(bw-4)+'" height="'+ih+'" rx="4" fill="var(--fg)" opacity=".07"/>'; });
+    if (p) s += '<line x1="'+(m.l+bw*p)+'" x2="'+(m.l+bw*p)+'" y1="'+m.t+'" y2="'+(m.t+ih)+'" stroke="var(--axis)" stroke-dasharray="3 3"/>';
+    s += rect(p, 0, open, "var(--wf-tot)") + lbl(p, open, y(Math.max(0, open)) - 6, true) + conn(p, open);
+    s += '<text x="'+(m.l + bw*p + bw/2)+'" y="'+(H-m.b+16)+'" text-anchor="middle" font-size="11" fill="var(--muted)" font-family="var(--f-mono)">'+(p ? 'Caja 1/3' : 'Inicio')+'</text>';
     steps.forEach(function(st, j){
-      var i = j + 1, pos = st.r >= 0;
-      s += rect(i, st.a, st.b, pos ? "var(--wf-up)" : "var(--wf-down)", "seg", st.k);
-      s += lbl(i, st.r, pos ? y(st.b) - 6 : y(st.b) + 14);
-      s += conn(i, st.b);
+      var i = pos(j), pos_ = st.r >= 0;
+      s += rect(i, st.a, st.b, pos_ ? "var(--wf-up)" : "var(--wf-down)", "seg" + (st.pre ? " pre" : ""), st.k);
+      s += lbl(i, st.r, pos_ ? y(st.b) - 6 : y(st.b) + 14);
+      if (!st.pre) s += conn(i, st.b);
       if (j % every === 0 || j === steps.length-1)
         s += '<text x="'+(m.l + bw*i + bw/2)+'" y="'+(H-m.b+16)+'" text-anchor="middle" font-size="11" fill="var(--muted)" font-family="var(--f-mono)">'+monthLabel(st.k)+'</text>';
-      hits += '<rect class="hit" data-i="'+j+'" style="cursor:pointer" x="'+(m.l+bw*i)+'" y="'+m.t+'" width="'+bw+'" height="'+ih+'" fill="transparent"/>';
+      hits += '<rect class="hit" data-i="'+j+'" style="cursor:pointer" x="'+(m.l+bw*pos(j))+'" y="'+m.t+'" width="'+bw+'" height="'+ih+'" fill="transparent"/>';
     });
     s += rect(n-1, 0, close, "var(--wf-tot)") + lbl(n-1, close, y(Math.max(0, close)) - 6, true);
     s += '<text x="'+(m.l + bw*(n-1) + bw/2)+'" y="'+(H-m.b+16)+'" text-anchor="middle" font-size="11" fill="var(--fg)" font-weight="600" font-family="var(--f-mono)">Caja</text>';
-    hits += '<rect class="hit0" x="'+m.l+'" y="'+m.t+'" width="'+bw+'" height="'+ih+'" fill="transparent"/><rect class="hit1" x="'+(m.l+bw*(n-1))+'" y="'+m.t+'" width="'+bw+'" height="'+ih+'" fill="transparent"/>';
+    hits += '<rect class="hit0" x="'+(m.l+bw*p)+'" y="'+m.t+'" width="'+bw+'" height="'+ih+'" fill="transparent"/><rect class="hit1" x="'+(m.l+bw*(n-1))+'" y="'+m.t+'" width="'+bw+'" height="'+ih+'" fill="transparent"/>';
     s += hits + '</svg>';
     box.innerHTML = s;
-    function dimSel(){ box.querySelectorAll(".seg").forEach(function(sg){ sg.style.opacity = (!state.selMes || +sg.getAttribute("data-k") === state.selMes) ? "1" : ".35"; }); }
+    function dimSel(){ box.querySelectorAll(".seg").forEach(function(sg){ var pre = sg.classList.contains("pre"); sg.style.opacity = (!state.selMes || +sg.getAttribute("data-k") === state.selMes) ? (pre ? ".5" : "1") : ".25"; }); }
     dimSel();
     if (box.scrollWidth > box.clientWidth) box.scrollLeft = box.scrollWidth;
     var tip = $("tip");
@@ -671,13 +679,13 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
       el.addEventListener("pointermove", function(ev){
         var st = steps[+el.getAttribute("data-i")], d = data[st.k];
         box.querySelectorAll(".seg").forEach(function(sg){ sg.style.opacity = (+sg.getAttribute("data-k") === st.k) ? "1" : ".35"; });
-        tip.innerHTML = '<div class="t">'+MESES_L[st.k%100]+' '+Math.floor(st.k/100)+'</div>' + row("Ingresos", fmtM(d.ing)) + row("Egresos", fmtM(d.egr)) + row("Resultado", fmtM(st.r)) + row("Caja al cierre del mes", fmtM(st.b), true);
+        tip.innerHTML = '<div class="t">'+MESES_L[st.k%100]+' '+Math.floor(st.k/100)+'</div>' + row("Ingresos", fmtM(d.ing)) + row("Egresos", fmtM(d.egr)) + row("Resultado", fmtM(st.r)) + (st.pre ? '<div class="row"><span>Anterior a la caja inicial del '+CAJA_TXT+': no suma</span></div>' : row("Caja al cierre del mes", fmtM(st.b), true));
         place(ev);
       });
       el.addEventListener("pointerleave", function(){ tip.hidden = true; dimSel(); });
       el.addEventListener("click", function(){ var k = steps[+el.getAttribute("data-i")].k; state.selMes = state.selMes === k ? null : k; tip.hidden = true; render(); });
     });
-    box.querySelector(".hit0").addEventListener("pointermove", function(ev){ tip.innerHTML = '<div class="t">Saldo al inicio</div>' + cajaIniPartes().map(function(p){ return row("Caja " + p[0] + " al 31/12/2025", fmtM(p[1])); }).join("") + (prev ? row("Resultado del 01/01/2026 al " + fmtDate(new Date(start.getTime() - 864e5)), fmtM(prev)) : "") + row("Inicio del período", fmtM(open), true); place(ev); });
+    box.querySelector(".hit0").addEventListener("pointermove", function(ev){ tip.innerHTML = '<div class="t">Saldo al inicio</div>' + cajaIniPartes().map(function(p){ return row("Caja " + p[0] + " al " + CAJA_TXT, fmtM(p[1])); }).join("") + (prev ? row("Resultado del " + CAJA_TXT + " al " + fmtDate(new Date(start.getTime() - 864e5)), fmtM(prev)) : "") + row("Inicio del período", fmtM(open), true); place(ev); });
     box.querySelector(".hit1").addEventListener("pointermove", function(ev){ tip.innerHTML = '<div class="t">Caja teórica</div>' + row("Inicio", fmtM(open)) + row("Resultado del período", fmtM(close - open)) + row("Caja teórica", fmtM(close), true); place(ev); });
     [".hit0", ".hit1"].forEach(function(c){ box.querySelector(c).addEventListener("pointerleave", function(){ tip.hidden = true; }); });
     // Caja teórica para cruzar con caja y bancos
@@ -685,11 +693,15 @@ tr.tot td{border-top:1px solid var(--axis);border-bottom:none}
     var acs = acSel(), aviso = state.cur === "UNI" ? 'Ojo: «Todo en USD» convierte los pesos al dólar de cada día; para cruzar con caja y bancos usá «Solo $» y «Solo US$» por separado.' : acs.length ? 'Ojo: hay filtro de avión, así que esto no es la caja total.' : '';
     $("caja").innerHTML = '<div class="caja-row"><div><span class="flabel">Caja teórica al '+fmtDate(corte)+'</span><b class="num caja-v '+(close < 0 ? 'down' : '')+'">'+fmtM(close)+'</b></div>' +
 
-      '<p class="sub" style="margin:0;flex:1 1 280px">Caja teórica = '+(cajaIniPartes().length ? 'caja al 31/12/2025 ('+cajaIniPartes().map(function(p){ return p[0] + ' ' + fmtM(p[1]); }).join(' + ')+') + ' : 'caja en 0 al 31/12/2025 + ')+'ingresos − egresos desde el 01/01/2026 hasta esa fecha'+(state.cur === "UNI" ? '' : ', solo en '+(state.cur === "ARS" ? 'pesos' : 'dólares') + ' (la caja inicial de cada avión está en USD y se suma solo en «Todo en USD»)')+'. No se toman movimientos de 2024 y 2025.'+(aviso ? '<br><b>'+aviso+'</b>' : '')+'</p></div>';
+      '<p class="sub" style="margin:0;flex:1 1 280px">Caja teórica = '+(cajaIniPartes().length ? 'caja al '+CAJA_TXT+' ('+cajaIniPartes().map(function(p){ return p[0] + ' ' + fmtM(p[1]); }).join(' + ')+') + ' : 'caja en 0 al '+CAJA_TXT+' + ')+'ingresos − egresos desde el '+CAJA_TXT+' hasta esa fecha. Enero y febrero se muestran pero no suman (ya están en la caja inicial)'+(state.cur === "UNI" ? '' : ', solo en '+(state.cur === "ARS" ? 'pesos' : 'dólares') + ' (la caja inicial de cada avión está en USD y se suma solo en «Todo en USD»)')+'. No se toman movimientos de 2024 y 2025.'+(aviso ? '<br><b>'+aviso+'</b>' : '')+'</p></div>';
     var t = '<table><thead><tr><th>Mes</th><th class="r">Ingresos</th><th class="r">Egresos</th><th class="r">Resultado</th><th class="r">Caja al cierre</th></tr></thead><tbody>' +
-      '<tr><td>Inicio</td><td></td><td></td><td></td><td class="r"><b>'+fmtM(open)+'</b></td></tr>';
-    steps.forEach(function(st){ var d = data[st.k];
-      t += '<tr><td>'+monthLabel(st.k)+'</td><td class="r">'+fmtM(d.ing)+'</td><td class="r">'+fmtM(d.egr)+'</td><td class="r '+(st.r>=0?'up':'down')+'"><b>'+fmtM(st.r)+'</b></td><td class="r">'+fmtM(st.b)+'</td></tr>'; });
+      '';
+    var filaIni = '<tr><td>'+(p ? 'Caja inicial ' + CAJA_TXT : 'Inicio')+'</td><td></td><td></td><td></td><td class="r"><b>'+fmtM(open)+'</b></td></tr>';
+    if (!p) t += filaIni;
+    steps.forEach(function(st, j){ var d = data[st.k];
+      if (p && j === p) t += filaIni;
+      t += '<tr'+(st.pre ? ' class="sub"' : '')+'><td>'+monthLabel(st.k)+(st.pre ? ' <span class="sub">(no suma)</span>' : '')+'</td><td class="r">'+fmtM(d.ing)+'</td><td class="r">'+fmtM(d.egr)+'</td><td class="r '+(st.r>=0?'up':'down')+'"><b>'+fmtM(st.r)+'</b></td><td class="r">'+(st.pre ? '—' : fmtM(st.b))+'</td></tr>'; });
+    if (p && p === steps.length) t += filaIni;
     $("month-table").innerHTML = t + '<tr class="tot"><td><b>Caja teórica</b></td><td></td><td></td><td class="r '+(close-open>=0?'up':'down')+'"><b>'+fmtM(close-open)+'</b></td><td class="r"><b>'+fmtM(close)+'</b></td></tr></tbody></table>';
   }
 
